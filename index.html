@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>선협 오행 진법 디펜스 v0.3</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 상단 HUD: 타이틀 · 자원 · 전투 제어 · 조합표 -->
+    <header class="hud-bar">
+      <div class="brand">
+        <span class="brand-seal" aria-hidden="true">陣</span>
+        <div class="brand-text">
+          <h1>선협 오행 진법 디펜스</h1>
+          <span class="version-tag">v0.3 · 진법 상점 · 전역 시너지 · 신화 융합</span>
+        </div>
+      </div>
+
+      <div class="stats-group" aria-label="전투 현황">
+        <div class="stat-pill">
+          <span class="stat-label">웨이브</span>
+          <strong id="hud-wave" class="stat-value">0 / 10</strong>
+        </div>
+        <div id="hud-towers-pill" class="stat-pill stat-towers">
+          <span class="stat-label">진법</span>
+          <strong id="hud-towers" class="stat-value">0 / 16</strong>
+        </div>
+        <div class="stat-pill stat-gold">
+          <span class="stat-label">영석</span>
+          <strong id="hud-gold" class="stat-value">145</strong>
+        </div>
+        <div class="stat-pill stat-life">
+          <span class="stat-label">생명</span>
+          <strong id="hud-lives" class="stat-value">15</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">처치</span>
+          <strong id="hud-kills" class="stat-value">0</strong>
+        </div>
+        <div class="stat-pill stat-phase">
+          <span class="stat-label">상태</span>
+          <strong id="hud-phase" class="stat-value">준비</strong>
+        </div>
+      </div>
+
+      <div class="controls-group">
+        <button id="btn-codex" class="btn btn-codex" type="button">조합표</button>
+        <button id="btn-wave" class="btn btn-primary" type="button">1파 시작</button>
+        <button id="btn-speed" class="btn btn-toggle" type="button" aria-pressed="false">1x</button>
+        <button id="btn-pause" class="btn btn-toggle" type="button" aria-pressed="false">일시정지</button>
+        <button id="btn-restart" class="btn btn-ghost" type="button">재시작</button>
+      </div>
+    </header>
+
+    <!-- 전장 전역 시너지 바 (인접 무관 · 상점 선택 시 즉시 프리뷰 강조) -->
+    <section class="synergy-bar-wrap" aria-label="전장 전역 시너지">
+      <span class="synergy-bar-title">전역 시너지</span>
+      <div id="synergy-bar" class="synergy-bar"></div>
+    </section>
+
+    <!-- 중앙 전장 영역 -->
+    <main class="stage-section">
+      <div class="wave-banner" aria-live="polite">
+        <div class="wave-banner-top">
+          <span id="wave-title" class="wave-title">1파 · 요랑 정찰대</span>
+          <span id="wave-hint" class="wave-hint">상점에서 진법 2~3기 배치 후 첫 2시너지를 노려보세요</span>
+          <span id="toast-msg" class="toast-msg" role="status"></span>
+        </div>
+        <div id="wave-chips" class="wave-chips" aria-label="차기 웨이브 요수 정보"></div>
+
+        <!-- 보스 경고 배너 + 강조 체력바 (비파괴 라이브 갱신 · 보스 처치 시 자동 숨김) -->
+        <div id="boss-bar" class="boss-bar hidden" role="status" aria-live="polite">
+          <div class="boss-bar-head">
+            <span id="boss-bar-badge" class="boss-alert-badge">최종보스 · 유출 시 즉시 패배</span>
+            <strong id="boss-bar-name" class="boss-bar-name">천년 요수왕</strong>
+            <span id="boss-bar-hp" class="boss-bar-hp">14,600 / 14,600</span>
+          </div>
+          <div class="boss-hp-track">
+            <div id="boss-hp-fill" class="boss-hp-fill" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="canvas-frame">
+        <canvas id="game-canvas" aria-label="선협 오행 진법 전장"></canvas>
+      </div>
+    </main>
+
+    <!-- 하단 도크: 4칸 진법 상점(리롤/잠금) + 선택 진법 인스펙터(융합/타게팅/판매) -->
+    <footer class="control-dock">
+      <section class="shop-panel" aria-label="진법 상점">
+        <div class="panel-head shop-head">
+          <div class="shop-head-left">
+            <h2>진법 상점</h2>
+            <span id="shop-tier-hint" class="hotkey-hint">단축키 1~4 · R 리롤 · C 조합표 · Space 시작/정지</span>
+          </div>
+          <button id="btn-shop-reroll" class="btn btn-reroll" type="button">상점 리롤 (15)</button>
+        </div>
+        <div id="shop-grid" class="shop-grid"></div>
+        <div id="relic-strip" class="relic-strip hidden" aria-label="보유 기연 유물"></div>
+      </section>
+
+      <aside class="inspector-panel" aria-label="선택 진법 상세">
+        <div id="inspector-content" class="inspector-content"></div>
+      </aside>
+    </footer>
+  </div>
+
+  <!-- 뷰포트 기준 고정 모달 (.canvas-frame 밖 분리) -->
+  <div id="choice-overlay" class="result-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="choice-title">
+    <div class="choice-modal">
+      <p id="choice-badge" class="result-badge">기연 유물 각성</p>
+      <h2 id="choice-title">기연 유물을 선택하세요</h2>
+      <p id="choice-desc" class="result-desc"></p>
+      <div id="choice-grid" class="choice-grid"></div>
+      <div id="choice-footer" class="choice-footer">
+        <span class="choice-gold-pill">보유 영석 <strong id="choice-gold">0</strong></span>
+        <button id="btn-relic-reroll" class="btn btn-reroll" type="button">무료 리롤 (1/1)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 조합표(도감) 모달 -->
+  <div id="codex-overlay" class="result-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="codex-title">
+    <div class="codex-modal">
+      <div class="codex-head">
+        <div>
+          <p class="result-badge">진법 조합표</p>
+          <h2 id="codex-title">Tier 3 신화 &amp; Tier 2 영웅 레시피</h2>
+        </div>
+        <button id="btn-codex-close" class="btn btn-ghost" type="button">닫기 (ESC)</button>
+      </div>
+      <p class="codex-sub">전장 어디에 있든 재료 1속성을 흡수해 즉시 융합합니다. (시너지 손실 0 · 2속성 10쌍 전부 신화 도달 가능)</p>
+      <div id="codex-body" class="codex-body"></div>
+    </div>
+  </div>
+
+  <!-- 승리 / 패배 결과 모달 -->
+  <div id="result-overlay" class="result-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
+    <div class="result-card">
+      <p id="result-badge" class="result-badge">방어 성공</p>
+      <h2 id="result-title">천년 요수왕 격파!</h2>
+      <p id="result-desc" class="result-desc"></p>
+      <dl id="result-stats" class="result-stats"></dl>
+      <div class="result-actions">
+        <button id="btn-overlay-endless" class="btn btn-endless btn-lg hidden" type="button">무한 수련 계속하기 (11파~)</button>
+        <button id="btn-overlay-restart" class="btn btn-primary btn-lg" type="button">다시 도전하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ES Module 미사용: 로컬 index.html 더블클릭 실행 보장 (순서 고정) -->
+  <script src="data.js"></script>
+  <script src="engine.js"></script>
+  <script src="render.js"></script>
+  <script src="ui.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
