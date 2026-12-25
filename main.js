@@ -1,9 +1,10 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.3 — 엔트리 / 메인 루프 / 입력 연결 (main.js)
+ * 선협 오행 진법 디펜스 v0.4 — 엔트리 / 메인 루프 / 입력 연결 (main.js)
  * --------------------------------------------------------------------------
- * - 단일 state (schemaVersion: 2), requestAnimationFrame 최초 1회 등록
+ * - 단일 state (schemaVersion: 3), requestAnimationFrame 최초 1회 등록
  * - dt <= 0.05s 클램프 + 2배속 서브스텝 2회
- * - choice/codex 모달 중 Space·보드 입력 차단, ESC는 codex 닫기/선택 취소만 허용
+ * - choice/event/codex/victory/gameover 모달 중 모든 보드·상점·경지 단축키 차단
+ * - [재시작] 시 직전 난이도(difficulty)와 맵(mapId) 모두 유지
  * ========================================================================== */
 
 (function () {
@@ -27,15 +28,30 @@
     return (
       state.codexOpen ||
       state.phase === 'choice' ||
+      state.phase === 'event' ||
       state.phase === 'victory' ||
       state.phase === 'gameover'
     );
   }
 
   const actions = {
+    toggleMap: function () {
+      const order = DATA.mapOrder || ['windingValley', 'taijiSpiral'];
+      const curIdx = order.indexOf(state.mapId);
+      const nextMap = order[(curIdx + 1) % order.length];
+      Engine.setMap(state, nextMap);
+      uiState.hoverCell = null;
+      uiState.hoveredConsumeTowerId = null;
+      UI.sync(state);
+    },
     toggleDifficulty: function () {
       const next = state.difficulty === 'hard' ? 'normal' : 'hard';
       Engine.setDifficulty(state, next);
+      UI.sync(state);
+    },
+    breakthroughRealm: function () {
+      if (isModalBlockingInput()) return;
+      Engine.breakthroughRealm(state);
       UI.sync(state);
     },
     startWave: function () {
@@ -104,6 +120,10 @@
       Engine.rerollRelicChoices(state);
       UI.sync(state);
     },
+    resolveEvent: function (choice) {
+      Engine.resolveUnexpectedEvent(state, choice);
+      UI.sync(state);
+    },
     enterEndless: function () {
       Engine.enterEndlessMode(state);
       UI.resetCache();
@@ -111,7 +131,8 @@
     },
     restart: function () {
       const keepDiff = state.difficulty;
-      state = Engine.createInitialState(keepDiff);
+      const keepMap = state.mapId;
+      state = Engine.createInitialState(keepDiff, keepMap);
       uiState.hoverCell = null;
       uiState.hoveredConsumeTowerId = null;
       UI.resetCache();
@@ -171,7 +192,7 @@
     });
 
     window.addEventListener('keydown', function (e) {
-      // ESC: 조합표 닫기만 허용 (choice 유물 모달 강제 닫기 금지!)
+      // ESC: 조합표 닫기만 허용 (choice/event 모달 강제 닫기 금지!)
       if (e.key === 'Escape') {
         if (state.codexOpen) {
           actions.closeCodex();
@@ -186,7 +207,7 @@
         return;
       }
 
-      // C: 조합표 토글 (choice/victory/gameover 중 차단)
+      // C: 조합표 토글 (choice/event/victory/gameover 중 차단)
       if (e.key === 'c' || e.key === 'C') {
         if (e.repeat) return;
         if (state.phase === 'ready' || state.phase === 'wave') {
@@ -195,7 +216,7 @@
         return;
       }
 
-      // 모달 열림 중 모든 전투/상점 단축키 완전 차단
+      // 모달 열림 중 모든 전투/상점/경지 단축키 완전 차단
       if (isModalBlockingInput()) {
         if (e.code === 'Space' || e.key === ' ') e.preventDefault();
         return;
@@ -206,6 +227,12 @@
         if (e.repeat) return;
         if (state.phase === 'ready') actions.startWave();
         else if (state.phase === 'wave') actions.togglePause();
+        return;
+      }
+
+      if (e.key === 'l' || e.key === 'L') {
+        if (e.repeat) return;
+        actions.breakthroughRealm();
         return;
       }
 

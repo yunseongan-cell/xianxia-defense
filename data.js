@@ -1,10 +1,11 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.3.1 — 통합 설계도 (window.GAME_DATA)
+ * 선협 오행 진법 디펜스 v0.4 — 통합 설계도 (window.GAME_DATA)
  * --------------------------------------------------------------------------
- * - Tier 3 신화 4파 중보스 격파 후 해금(금단기 돌파), 융합비 160g, 전장 고유 1기
- * - 입문 경제(~15% 절감) + 5~10파 체력(~25% 상향) + 천겁(하드 모드) 프리셋
- * - 전 시너지 고정 피해 웨이브 비례({ base, perWave }) 스케일링
- * - Tier 2 10쌍 상점가 === 재료 합산 원가 100% 일치
+ * - 롤체식 영석 [경지 돌파] (Lv.1 연기 ~ Lv.6+ 대승 무한) · 신화 총 상한(입문3/천겁2)
+ * - 2종 전장 맵(구곡 계곡 33칸 / 태극 회오리 35칸) + 오행 영맥(명당) 3칸
+ * - 15파 3막 스토리 + 무한모드(16파~) · 예고되는 랜덤 보스 칭호 5종
+ * - 돌발 기연·심마 이벤트 8종 + 천겁 0파 공개 재앙 4종
+ * - Tier 2 10쌍 상점가 === 재료 합산 원가 100% 일치 · GAME_DATA 불변 유지
  * ========================================================================== */
 
 (function () {
@@ -20,6 +21,7 @@
     maxSlowRatio: 0.5,
     maxAttackSpeed: 4.5,
     maxRange: 340,
+    minRange: 90,
     maxHazards: 12,
     maxHazardStacks: 3,
     hazardStackStepPct: 0.35,
@@ -34,20 +36,25 @@
     shopRerollStepCost: 5,
     shopRerollMaxCost: 35,
     shopRerollMinCost: 5,
+    shopTier2MaxChance: 0.75,
     mergeFeeGenericT2: 20,
     mergeFeeSignatureT2: 30,
     mergeFeeMythicT3: 160,
-    mythicUnlockWave: 4,
+    mythicUnlockRealm: 3,
     uniqueMythicOnBoard: true,
-    relicWaveNumbers: [2, 4, 6, 8],
+    relicWaveNumbers: [3, 6, 9, 12],
     relicFreeRerollsPerModal: 1,
-    storyWaves: 10,
+    storyWaves: 15,
     endlessBossInterval: 3,
+    defaultMapId: 'windingValley',
+    spiritVeinCount: 3,
+    unexpectedEventChance: 0.25,
+    unexpectedEventPityWaves: 4,
     difficultyPresets: {
       normal: {
         id: 'normal',
         label: '입문',
-        desc: '표준 난이도',
+        desc: '표준 난이도 · 신화 최대 3기',
         hpMult: 1.0,
         speedMult: 1.0,
         goldMult: 1.0
@@ -55,13 +62,428 @@
       hard: {
         id: 'hard',
         label: '천겁',
-        desc: '적 체력 +25% · 이속 +8% · 기본 영석 -10%',
-        hpMult: 1.25,
-        speedMult: 1.08,
+        desc: '적 체력 +20% · 이속 +5% · 기본 영석 -10% · 신화 최대 2기 · 재앙 1종',
+        hpMult: 1.2,
+        speedMult: 1.05,
         goldMult: 0.9
       }
     }
   };
+
+  // 롤체(TFT)식 영석 경지 돌파 테이블 (Lv.1~Lv.5 단일 대체값, Lv.6+ 대승 무한)
+  const REALMS = [
+    {
+      level: 1,
+      name: '연기',
+      cost: 0,
+      maxTowers: 6,
+      maxMythics: { normal: 0, hard: 0 },
+      tier2Chance: 0,
+      dmgAddPct: 0,
+      dmgMult: { normal: 1.0, hard: 1.0 },
+      synergyBonus: 0,
+      desc: '기본 경지 (배치 6기)'
+    },
+    {
+      level: 2,
+      name: '축기',
+      cost: 80,
+      maxTowers: 9,
+      maxMythics: { normal: 0, hard: 0 },
+      tier2Chance: 0.12,
+      dmgAddPct: 0.05,
+      dmgMult: { normal: 1.0, hard: 1.0 },
+      synergyBonus: 0,
+      desc: '배치 9기 · 2성 12% · 공격력 +5%'
+    },
+    {
+      level: 3,
+      name: '금단',
+      cost: 180,
+      maxTowers: 12,
+      maxMythics: { normal: 2, hard: 2 },
+      tier2Chance: 0.22,
+      dmgAddPct: 0.1,
+      dmgMult: { normal: 1.0, hard: 1.0 },
+      synergyBonus: 0,
+      desc: '신화 융합 해금(최대 2기) · 배치 12기 · 2성 22% · 공격력 +10%'
+    },
+    {
+      level: 4,
+      name: '원영',
+      cost: 320,
+      maxTowers: 14,
+      maxMythics: { normal: 3, hard: 2 },
+      tier2Chance: 0.35,
+      dmgAddPct: 0.1,
+      dmgMult: { normal: 1.12, hard: 1.18 },
+      synergyBonus: 0,
+      desc: '배치 14기 · 신화 3기(천겁 2기) · 2성 35% · 최종딜 ×1.12(천겁 ×1.18)'
+    },
+    {
+      level: 5,
+      name: '화신',
+      cost: 480,
+      maxTowers: 16,
+      maxMythics: { normal: 3, hard: 2 },
+      tier2Chance: 0.45,
+      dmgAddPct: 0.1,
+      dmgMult: { normal: 1.18, hard: 1.24 },
+      synergyBonus: 0.25,
+      desc: '배치 16기 · 2성 45% · 최종딜 ×1.18(천겁 ×1.24) · 시너지·처형 상한 +25%'
+    }
+  ];
+
+  // Lv.6+ (k = realmLevel - 5) 대승 무한 경지 설정
+  const DAESEUNG_CONFIG = {
+    baseCost: 380,
+    costStep: 140,
+    maxTowers: 16,
+    maxMythics: { normal: 3, hard: 2 },
+    tier2Chance: 0.5,
+    dmgAddPct: 0.1,
+    baseDmgMult: { normal: 1.18, hard: 1.24 },
+    dmgMultPerStack: 1.16,
+    baseSynergyBonus: 0.25,
+    synergyBonusPerStack: 0.2
+  };
+
+  // 2종 합리적 맵 정의 (16x9, cellSize 60, 960x540 유지)
+  const MAPS = {
+    windingValley: {
+      id: 'windingValley',
+      name: '구곡 계곡',
+      shortName: '구곡 계곡',
+      desc: '33칸 구불구불한 계곡 길 (기본맵)',
+      cols: 16,
+      rows: 9,
+      cellSize: 60,
+      width: 960,
+      height: 540,
+      waypoints: [
+        { col: 0, row: 1 },
+        { col: 4, row: 1 },
+        { col: 4, row: 7 },
+        { col: 9, row: 7 },
+        { col: 9, row: 1 },
+        { col: 13, row: 1 },
+        { col: 13, row: 7 },
+        { col: 15, row: 7 }
+      ],
+      veinCandidates: [
+        { col: 2, row: 3 },
+        { col: 3, row: 5 },
+        { col: 6, row: 2 },
+        { col: 7, row: 4 },
+        { col: 6, row: 5 },
+        { col: 11, row: 2 },
+        { col: 11, row: 4 },
+        { col: 11, row: 6 },
+        { col: 14, row: 5 }
+      ]
+    },
+    taijiSpiral: {
+      id: 'taijiSpiral',
+      name: '태극 회오리',
+      shortName: '태극 회오리',
+      desc: '35칸 중앙 수련처 포위 선협 회오리맵',
+      cols: 16,
+      rows: 9,
+      cellSize: 60,
+      width: 960,
+      height: 540,
+      waypoints: [
+        { col: 1, row: 1 },
+        { col: 13, row: 1 },
+        { col: 13, row: 7 },
+        { col: 4, row: 7 },
+        { col: 4, row: 4 },
+        { col: 9, row: 4 }
+      ],
+      veinCandidates: [
+        { col: 5, row: 2 },
+        { col: 8, row: 2 },
+        { col: 11, row: 2 },
+        { col: 6, row: 3 },
+        { col: 10, row: 3 },
+        { col: 6, row: 5 },
+        { col: 9, row: 5 },
+        { col: 11, row: 5 },
+        { col: 8, row: 6 }
+      ]
+    }
+  };
+
+  const MAP_ORDER = ['windingValley', 'taijiSpiral'];
+
+  // 오행 영맥(명당) 5속성 — 타워 elements에 해당 속성 포함 시 2배 공명
+  const SPIRIT_VEINS = {
+    metal: {
+      id: 'metal',
+      name: '금맥',
+      hanja: '金',
+      color: '#fef08a',
+      attackSpeedAddPct: 0.1,
+      resonanceMult: 2,
+      desc: '공속 +10% (금 공명 +20%)'
+    },
+    wood: {
+      id: 'wood',
+      name: '목맥',
+      hanja: '木',
+      color: '#2dd4bf',
+      dotTickAddPct: 0.12,
+      resonanceMult: 2,
+      desc: '독·장판 틱 +12% (목 공명 +24%)'
+    },
+    water: {
+      id: 'water',
+      name: '수맥',
+      hanja: '水',
+      color: '#60a5fa',
+      rangeFlat: 18,
+      resonanceMult: 2,
+      desc: '사거리 +18 (수 공명 +36)'
+    },
+    fire: {
+      id: 'fire',
+      name: '화맥',
+      hanja: '火',
+      color: '#ff5a36',
+      damageAddPct: 0.1,
+      resonanceMult: 2,
+      desc: '공격력 +10% (화 공명 +20%)'
+    },
+    earth: {
+      id: 'earth',
+      name: '토맥',
+      hanja: '土',
+      color: '#c26d1f',
+      armorShredFlat: 2,
+      areaRadiusPct: 0.12,
+      resonanceMult: 2,
+      desc: '방깎 +2 · 광역/지진 반경 +12% (토 공명 +4 · +24%)'
+    }
+  };
+
+  // 예고되는 랜덤 보스 칭호 5종
+  const BOSS_AFFIXES = {
+    shield: {
+      id: 'shield',
+      name: '철갑',
+      tag: '[철갑]',
+      color: '#93c5fd',
+      triggerHpRatio: 0.5,
+      shieldRatio: 0.18,
+      shieldArmorBonus: 6,
+      desc: 'HP 50% 이하 최초 도달 시 최대체력 18% 보호막 생성 (유지 중 방어 +6)'
+    },
+    split: {
+      id: 'split',
+      name: '분열',
+      tag: '[분열]',
+      color: '#c084fc',
+      thresholds: [0.66, 0.33],
+      countNormal: 4,
+      countHard: 5,
+      hpRatio: 0.045,
+      minHp: 160,
+      desc: 'HP 66%/33% 도달 시 분열 요수 4기(천겁 5기) 소환'
+    },
+    aura: {
+      id: 'aura',
+      name: '위압',
+      tag: '[위압]',
+      color: '#f43f5e',
+      radius: 150,
+      attackSpeedMult: 0.7,
+      desc: '반경 150px 내 모든 진법 공격속도 ×0.7 (중첩 불가)'
+    },
+    dash: {
+      id: 'dash',
+      name: '질풍',
+      tag: '[질풍]',
+      color: '#38bdf8',
+      initialCooldown: 5.5,
+      cooldown: 6.0,
+      telegraphDuration: 0.8,
+      activeDuration: 1.5,
+      speedMult: 1.45,
+      desc: '6초마다 0.8초 예고 후 1.5초간 둔화 무시 돌진(이속 ×1.45, 빙결·경직 시 정지)'
+    },
+    regen: {
+      id: 'regen',
+      name: '재생',
+      tag: '[재생]',
+      color: '#4ade80',
+      regenRatio: 0.004,
+      lowHpThreshold: 0.5,
+      lowHpMult: 2.0,
+      desc: '초당 최대체력 0.4% 재생 추가 (HP 50% 이하 시 2배, 독으로 60% 억제 가능)'
+    }
+  };
+
+  const BOSS_AFFIX_ORDER = ['shield', 'split', 'aura', 'dash', 'regen'];
+
+  // 천겁(하드 모드) 0파 공개 재앙 4종
+  const TRIBULATION_CURSES = {
+    iron: {
+      id: 'iron',
+      name: '철갑겁',
+      tag: '재앙: 철갑겁',
+      desc: '모든 적 방어 +3 (보스 +5)',
+      armorNormal: 3,
+      armorBoss: 5
+    },
+    gale: {
+      id: 'gale',
+      name: '질풍겁',
+      tag: '재앙: 질풍겁',
+      desc: '모든 적 이동속도 추가 ×1.10',
+      speedMult: 1.1
+    },
+    blood: {
+      id: 'blood',
+      name: '혈재생겁',
+      tag: '재앙: 혈재생겁',
+      desc: '보스·중보스·정예 재생 +10/s, 5파+ 일반 적 재생 +4/s',
+      regenElite: 10,
+      regenNormal: 4,
+      normalMinWave: 5
+    },
+    austerity: {
+      id: 'austerity',
+      name: '금령겁',
+      tag: '재앙: 금령겁',
+      desc: '상점 리롤비 +8, 경지 돌파 비용 ×1.15',
+      rerollAdd: 8,
+      realmCostMult: 1.15
+    }
+  };
+
+  const CURSE_ORDER = ['iron', 'gale', 'blood', 'austerity'];
+
+  // 돌발 기연 & 심마 이벤트 8종 (반드시 안전 선택지 포함)
+  const UNEXPECTED_EVENTS = [
+    {
+      id: 'blood_pact',
+      category: '심마의 거래',
+      title: '혈서 계약',
+      flavor: '붉은 기운을 띤 심마가 수련처 문턱에서 영석 보따리를 내민다.',
+      riskTag: '심마 거래',
+      riskTitle: '혈서 계약 체결',
+      riskDesc: '즉시 생명 -3 → 영석 +200g 획득 (천겁 미감산)',
+      safeTag: '안전 선택',
+      safeTitle: '마도를 거절한다',
+      safeDesc: '안전하게 패스하고 영석 +30g 획득',
+      safeGold: 30,
+      isUniqueRelic: false
+    },
+    {
+      id: 'frenzy_taunt',
+      category: '심마의 거래',
+      title: '광폭 도발',
+      flavor: '요수 무리를 도발해 광폭화시키는 대신 막대한 전리품을 노릴 수 있다.',
+      riskTag: '계약 도전',
+      riskTitle: '광폭 도발 수락',
+      riskDesc: '다음 파 적 이속 ×1.25 → 클리어 시 영석 +260g + 무료 리롤 3회',
+      safeTag: '안전 선택',
+      safeTitle: '도발을 무시한다',
+      safeDesc: '안전하게 패스하고 영석 +30g 획득',
+      safeGold: 30,
+      isUniqueRelic: false
+    },
+    {
+      id: 'demon_invest',
+      category: '심마의 거래',
+      title: '천마 투자',
+      flavor: '천마 상단이 다음 전투에 영석을 걸고 두 배로 불려 주겠다고 제안한다.',
+      riskTag: '위험 투자',
+      riskTitle: '천마 투자 집행',
+      riskDesc: '보유 영석 50% 예치 + 다음 파 적 체력 ×1.20 → 클리어 시 예치금 2배 반환',
+      safeTag: '안전 선택',
+      safeTitle: '투자를 거절한다',
+      safeDesc: '안전하게 패스하고 영석 +30g 획득',
+      safeGold: 30,
+      isUniqueRelic: false
+    },
+    {
+      id: 'cursed_blade',
+      category: '쌍날의 검 비급',
+      title: '파천 마검',
+      flavor: '극한의 살기를 품은 마도 검결을 발견했다. 사거리를 내어주고 파멸의 위력을 얻는다.',
+      riskTag: '영구 비급',
+      riskTitle: '파천 마검 수련',
+      riskDesc: '[영구] 모든 진법 공격력 +42%, 사거리 -24 (최소 사거리 90 보장)',
+      safeTag: '안전 선택',
+      safeTitle: '비급을 봉인한다',
+      safeDesc: '안전하게 패스하고 영석 +30g 획득',
+      safeGold: 30,
+      isUniqueRelic: true,
+      relicTitle: '파천 마검',
+      relicDesc: '[비급] 모든 진법 공격력 +42%, 사거리 -24 (최소 90)'
+    },
+    {
+      id: 'greed_array',
+      category: '쌍날의 검 비급',
+      title: '탐욕 대진',
+      flavor: '요수의 영핵을 남김없이 추출하는 금단 진법. 대신 상단의 눈총을 사게 된다.',
+      riskTag: '영구 비급',
+      riskTitle: '탐욕 대진 전개',
+      riskDesc: '[영구] 요수 처치 영석 +2 (천겁 미감산), 상점 리롤비 +10',
+      safeTag: '안전 선택',
+      safeTitle: '대진을 거절한다',
+      safeDesc: '안전하게 패스하고 영석 +30g 획득',
+      safeGold: 30,
+      isUniqueRelic: true,
+      relicTitle: '탐욕 대진',
+      relicDesc: '[비급] 요수 처치 영석 +2, 상점 리롤비 +10'
+    },
+    {
+      id: 'qi_deviation',
+      category: '쌍날의 검 비급',
+      title: '주화입마',
+      flavor: '경맥을 억지로 역류시켜 치명타의 극의를 끌어올릴 수 있으나 내상이 극심하다.',
+      riskTag: '영구 비급',
+      riskTitle: '주화입마 감수',
+      riskDesc: '[영구] 모든 치명타 배율 +0.75, 즉시 생명 -4',
+      safeTag: '안전 선택',
+      safeTitle: '심마를 다스린다',
+      safeDesc: '안전하게 패스하고 영석 +30g 획득',
+      safeGold: 30,
+      isUniqueRelic: true,
+      relicTitle: '주화입마',
+      relicDesc: '[비급] 모든 치명타 배율 +0.75'
+    },
+    {
+      id: 'secret_merchant',
+      category: '비경 상인',
+      title: '비경 상인',
+      flavor: '안개 너머에서 나타난 은둔 상인이 2성 영웅 진법 특가 보따리를 풀어놓았다.',
+      riskTag: '비경 특가',
+      riskTitle: '비경 진열 수락',
+      riskDesc: '현재 상점 4칸을 2성 진법 4종(15% 할인가)으로 즉시 교체 (기존 잠금 해제)',
+      safeTag: '안전 선택',
+      safeTitle: '상인을 돌려보낸다',
+      safeDesc: '현재 상점을 유지하고 영석 +30g 획득',
+      safeGold: 30,
+      isUniqueRelic: false
+    },
+    {
+      id: 'elixir_refining',
+      category: '비경 도박',
+      title: '영단 제련',
+      flavor: '고대 연단로가 은은히 타오른다. 영석을 투입해 기연 유물을 정련할 수 있다.',
+      riskTag: '연단 도박',
+      riskTitle: '영단 제련 시도 (-90g)',
+      riskDesc: '영석 90g 투입 → 65% 대성공(기연 유물 3택1 즉시 개방) / 35% 실패(영석 소멸)',
+      safeTag: '안전 선택',
+      safeTitle: '제련하지 않는다',
+      safeDesc: '영석을 아끼고 안전하게 패스 (비용 없음)',
+      safeGold: 0,
+      isUniqueRelic: false
+    }
+  ];
 
   const TARGETING_MODES = [
     { id: 'first', label: '선두' },
@@ -218,22 +640,6 @@
     }
   };
 
-  const MAP = {
-    cols: 16,
-    rows: 9,
-    cellSize: 60,
-    width: 960,
-    height: 540,
-    waypoints: [
-      { col: 0, row: 2 },
-      { col: 5, row: 2 },
-      { col: 5, row: 6 },
-      { col: 9, row: 6 },
-      { col: 9, row: 2 },
-      { col: 15, row: 2 }
-    ]
-  };
-
   const TOWER_ORDER = ['metal', 'wood', 'water', 'fire', 'earth'];
 
   const BASE_TOWERS = {
@@ -282,7 +688,7 @@
       range: 160,
       projectileSpeed: 390,
       role: '방무 독 · 재생 억제',
-      desc: '0.5초 방무 독(5, 재생 60% 억제). 독 표식 사망 시 영석 +3.',
+      desc: '0.5초 방무 독(5, 재생 60% 억제). 독 표식 사망 시 영석 +2.',
       effects: [
         {
           type: 'poison',
@@ -290,7 +696,7 @@
           tickInterval: 0.5,
           duration: 3.0,
           ignoreArmor: true,
-          deathBonusGold: 3
+          deathBonusGold: 2
         }
       ]
     },
@@ -423,7 +829,7 @@
       range: 170,
       projectileSpeed: 420,
       role: '둔화 증폭 맹독',
-      desc: '42% 둔화 + 0.5초 방무 맹독(13, 재생 60% 억제). 둔화 적 독 +50%, 사망 영석 +4.',
+      desc: '42% 둔화 + 0.5초 방무 맹독(13, 재생 60% 억제). 둔화 적 독 +50%, 사망 영석 +3.',
       effects: [
         { type: 'slow', ratio: 0.42, duration: 2.8 },
         {
@@ -432,7 +838,7 @@
           tickInterval: 0.5,
           duration: 3.5,
           ignoreArmor: true,
-          deathBonusGold: 4,
+          deathBonusGold: 3,
           bonusVsSlowed: 0.5
         }
       ]
@@ -477,7 +883,7 @@
     }
   };
 
-  // Tier 3 신화 진법 4종 (4파 중보스 격파 후 해금 · 융합비 160g · 전장 고유 1기 · 10쌍 100% 커버)
+  // Tier 3 신화 진법 4종 (금단 Lv.3 경지 돌파 후 해금 · 융합비 160g · 고유 1기 · 총 상한 입문3/천겁2)
   const MYTHIC_COMBOS = {
     'fire+metal+wood': {
       id: 'fire+metal+wood',
@@ -501,7 +907,7 @@
       range: 185,
       projectileSpeed: 440,
       role: '신화 · 치명 광역 삼매화독',
-      desc: '반경 92 치명 폭발(32%, 2.3배) + 범위 내 전원 삼매화독(17/0.5초 방무, 사망 영석 +6).',
+      desc: '반경 92 치명 폭발(32%, 2.3배) + 범위 내 전원 삼매화독(17/0.5초 방무, 사망 영석 +5).',
       effects: [
         { type: 'crit', chance: 0.32, multiplier: 2.3 },
         { type: 'splash', radius: 92, ratio: 0.85, explodeOnLastPos: true, spreadStatuses: true },
@@ -511,7 +917,7 @@
           tickInterval: 0.5,
           duration: 3.6,
           ignoreArmor: true,
-          deathBonusGold: 6
+          deathBonusGold: 5
         }
       ]
     },
@@ -537,7 +943,7 @@
       range: 185,
       projectileSpeed: 470,
       role: '신화 · 연쇄 빙뢰 + 맹독',
-      desc: '46% 둔화 + 방무 맹독(19, 둔화 +50%) + 주변 3명 연쇄 빙뢰(75% 피해, 기둔화 적 +50%, 사망 영석 +6).',
+      desc: '46% 둔화 + 방무 맹독(19, 둔화 +50%) + 주변 3명 연쇄 빙뢰(75% 피해, 기둔화 적 +50%, 사망 영석 +5).',
       effects: [
         { type: 'crit', chance: 0.3, multiplier: 2.15 },
         { type: 'slow', ratio: 0.46, duration: 3.0 },
@@ -547,7 +953,7 @@
           tickInterval: 0.5,
           duration: 3.8,
           ignoreArmor: true,
-          deathBonusGold: 6,
+          deathBonusGold: 5,
           bonusVsSlowed: 0.5
         },
         {
@@ -622,7 +1028,7 @@
       range: 190,
       projectileSpeed: 520,
       role: '신화 · 보스 처형 초고속 독검진',
-      desc: '초고속 연사 + 방깎 -10 + 방무 맹독(15, 재생 60% 억제, 사망 영석 +6) + 35% 치명(2.5배) + 잃은 체력 3.5% 처형(최대 +160).',
+      desc: '초고속 연사 + 방깎 -10 + 방무 맹독(15, 재생 60% 억제, 사망 영석 +5) + 35% 치명(2.5배) + 잃은 체력 3.5% 처형(기본 최대 +160, 경지 비례).',
       effects: [
         { type: 'crit', chance: 0.35, multiplier: 2.5 },
         { type: 'armorShred', amount: 10, duration: 4.0 },
@@ -632,7 +1038,7 @@
           tickInterval: 0.5,
           duration: 3.5,
           ignoreArmor: true,
-          deathBonusGold: 6
+          deathBonusGold: 5
         },
         { type: 'execute', missingHpPct: 0.035, maxBonus: 160 }
       ]
@@ -643,6 +1049,9 @@
     const copy = Object.assign({}, eff);
     if (copy.type === 'splash') {
       copy.spreadStatuses = false;
+    }
+    if (copy.type === 'poison') {
+      copy.deathBonusGold = 3;
     }
     return copy;
   }
@@ -673,6 +1082,7 @@
         const combinedEffects = tA.effects.map(cloneEffectForGeneric).concat(
           tB.effects.map(cloneEffectForGeneric)
         );
+        const hasWood = pair.indexOf('wood') !== -1;
 
         towers[key] = {
           id: key,
@@ -696,7 +1106,7 @@
           range: Math.max(tA.range, tB.range) + 6,
           projectileSpeed: Math.round((tA.projectileSpeed + tB.projectileSpeed) * 0.5),
           role: tA.shortName + '+' + tB.shortName + ' 공용 합진',
-          desc: tA.shortName + '·' + tB.shortName + ' 두 속성의 기본 효과를 결합한 공용 2속성 진법.',
+          desc: tA.shortName + '·' + tB.shortName + ' 두 속성의 기본 효과를 결합한 공용 2속성 진법.' + (hasWood ? ' (독 표식 사망 영석 +3)' : ''),
           effects: combinedEffects
         };
       }
@@ -719,9 +1129,9 @@
     {
       id: 'relic_vein',
       kind: 'relic',
-      title: '영맥 개방',
+      title: '상단 영맥',
       tag: '상점 기연',
-      desc: '상점 2속성 등장 확률 +15%(3~4파 즉시 적용), 상점 리롤 비용 -5 (최소 5)',
+      desc: '경지 무관 상점 2성 확률 +15%, 리롤 비용 -5 (최소 5)',
       apply: { shopTier2Bonus: 0.15, rerollDiscount: 5 }
     },
     {
@@ -809,7 +1219,7 @@
     }
   ];
 
-  // 요수 원형 테이블 (입문 기준: 1~4파 유지, 5~10파 체력 ~25% 상향, 기본 영석 ~15% 절감)
+  // 요수 원형 테이블 (v0.4: 33~35칸 길 길이 · 15파 3막 반영)
   const ENEMIES = {
     wolf: {
       id: 'wolf',
@@ -870,7 +1280,8 @@
       livesCost: 2,
       radius: 17,
       color: '#d6a46c',
-      stroke: '#92400e'
+      stroke: '#92400e',
+      isElite: true
     },
     swarm: {
       id: 'swarm',
@@ -895,16 +1306,30 @@
       livesCost: 2,
       radius: 16,
       color: '#f97316',
-      stroke: '#fed7aa'
+      stroke: '#fed7aa',
+      isElite: true
+    },
+    splitMinion: {
+      id: 'splitMinion',
+      name: '분열 요수',
+      maxHp: 260,
+      speed: 92,
+      armor: 1,
+      reward: 2,
+      livesCost: 1,
+      radius: 9,
+      color: '#c084fc',
+      stroke: '#f5d0fe',
+      isSplitMinion: true
     },
     midboss1: {
       id: 'midboss1',
       name: '철갑 요수장',
-      maxHp: 1650,
-      speed: 52,
+      maxHp: 2400,
+      speed: 54,
       armor: 8,
       slowResist: 0.25,
-      reward: 70,
+      reward: 80,
       livesCost: 5,
       radius: 20,
       color: '#fbbf24',
@@ -913,14 +1338,14 @@
     },
     midboss2: {
       id: 'midboss2',
-      name: '적염 마왕수',
-      maxHp: 6400,
+      name: '천년 요수왕',
+      maxHp: 14500,
       speed: 54,
-      armor: 10,
-      regenPerSec: 18,
+      armor: 12,
+      regenPerSec: 20,
       slowResist: 0.4,
-      reward: 110,
-      livesCost: 5,
+      reward: 130,
+      livesCost: 6,
       radius: 21,
       color: '#fb7185',
       stroke: '#fed7aa',
@@ -928,14 +1353,15 @@
     },
     boss: {
       id: 'boss',
-      name: '천년 요수왕',
-      maxHp: 17000,
-      speed: 52,
-      armor: 13,
+      name: '태고 마존',
+      maxHp: 42000,
+      speed: 54,
+      armor: 15,
+      regenPerSec: 25,
       slowResist: 0.5,
-      reward: 170,
+      reward: 250,
       livesCost: 15,
-      radius: 23,
+      radius: 24,
       color: '#f43f5e',
       stroke: '#fef08a',
       isBoss: true,
@@ -944,105 +1370,177 @@
     }
   };
 
-  // 10파 3막 (입문 기준 1~9파 누적 기본 수입: 초기 145 + 1,625 = 1,770g)
+  // 15파 3막 (입문 기준 1~14파 누적 기본 수입: 초기 145 + 3,711 = 3,856g)
   const WAVES = [
     {
       number: 1,
       title: '1파 · 요랑 정찰대',
-      hint: '상점에서 진법 2기 배치 후 첫 2시너지 준비 (1파 시작 전 입문/천겁 선택 가능)',
-      clearBonus: 20,
-      groups: [{ enemyId: 'wolf', count: 10, interval: 0.92 }]
+      hint: '0파에서 맵·난이도를 고르고 오행 영맥(명당)에 진법을 배치하세요! (5파 보스 칭호 예고 확인)',
+      clearBonus: 25,
+      groups: [{ enemyId: 'wolf', count: 10, interval: 0.9 }]
     },
     {
       number: 2,
       title: '2파 · 동굴 박쥐 떼',
-      hint: '클리어 시 첫 기연 유물(3택1) 획득! 4파 중보스 격파 시 신화 융합 해금',
-      clearBonus: 25,
-      groups: [{ enemyId: 'bat', count: 12, interval: 0.82 }]
+      hint: 'Lv.2 축기(80g) 경지 돌파 권장 — 배치 9기 확대 + 상점 2성(12%) 개방',
+      clearBonus: 30,
+      groups: [{ enemyId: 'bat', count: 12, interval: 0.8 }]
     },
     {
       number: 3,
       title: '3파 · 철갑 천산갑',
-      hint: '방어력 5 중갑 등장 — 전장 재료 흡수로 첫 2속성 영웅 진법 융합',
-      clearBonus: 30,
-      groups: [{ enemyId: 'armored', count: 11, interval: 0.88 }]
+      hint: '방어력 5 중갑 등장 · 클리어 시 첫 기연 유물 #1 획득!',
+      clearBonus: 35,
+      groups: [{ enemyId: 'armored', count: 11, interval: 0.85 }]
     },
     {
       number: 4,
-      title: '4파 · [중보스] 철갑 요수장',
-      hint: '격파 시 금단기 돌파(Tier 3 신화 융합 해금) + 기연 유물 #2 획득!',
-      clearBonus: 42,
+      title: '4파 · 질풍 정찰',
+      hint: '고속 영호 + 중갑 혼성 — 패스트 금단(Lv.3 · 180g) 돌파 분기점',
+      clearBonus: 40,
       groups: [
-        { enemyId: 'armored', count: 4, interval: 0.85 },
-        { enemyId: 'midboss1', count: 1, interval: 1.5, delayBefore: 0.8 }
+        { enemyId: 'fox', count: 12, interval: 0.56 },
+        { enemyId: 'armored', count: 4, interval: 0.85, delayBefore: 0.6 }
       ]
     },
     {
       number: 5,
-      title: '5파 · 질풍과 암석',
-      hint: '상점에 2속성 완성품(18%) 개방 & 신화 융합 가동! 고속+재생 복합 공세',
-      clearBonus: 38,
+      title: '5파 · [1막 보스] 철갑 요수장',
+      hint: '랜덤 칭호 1개 보유 · 정석 금단(Lv.3) 돌파로 Tier 3 신화 융합을 여세요!',
+      clearBonus: 55,
       groups: [
-        { enemyId: 'fox', count: 16, interval: 0.54 },
-        { enemyId: 'golem', count: 4, interval: 1.0, delayBefore: 0.7 }
+        { enemyId: 'armored', count: 5, interval: 0.82 },
+        { enemyId: 'midboss1', count: 1, interval: 1.5, delayBefore: 0.8 }
       ]
     },
     {
       number: 6,
-      title: '6파 · 흑암 석괴 행진',
-      hint: '방어 9 + 재생 12/s 행군 — 첫 고유 신화 진법(+160g)과 4시너지 구축',
-      clearBonus: 42,
-      groups: [{ enemyId: 'golem', count: 12, interval: 0.85 }]
+      title: '6파 · 질풍과 암석',
+      hint: '클리어 시 기연 유물 #2 획득 · 10파 대보스 칭호 예고 개시',
+      clearBonus: 50,
+      scale: { hpMult: 1.15, spdMult: 1.0, armorAdd: 0 },
+      groups: [
+        { enemyId: 'fox', count: 16, interval: 0.52 },
+        { enemyId: 'golem', count: 5, interval: 0.95, delayBefore: 0.7 }
+      ]
     },
     {
       number: 7,
-      title: '7파 · 혈염 요충 대물량',
-      hint: '26마리 물량 러시 — 광역 시너지 & 고유 신화 2기 완성 타이밍',
-      clearBonus: 46,
-      groups: [{ enemyId: 'swarm', count: 26, interval: 0.38 }]
+      title: '7파 · 흑암 석괴 행진',
+      hint: '고방어·재생 석괴 군단 — 첫 신화 진법과 방깎·독 진형을 정비하세요',
+      clearBonus: 55,
+      scale: { hpMult: 1.2, spdMult: 1.0, armorAdd: 0 },
+      groups: [{ enemyId: 'golem', count: 12, interval: 0.84 }]
     },
     {
       number: 8,
-      title: '8파 · [중보스] 적염 마왕수',
-      hint: '상점 2속성 30% 개방! 재생 요장 호위 + 적염 마왕수(둔화저항 40%)',
+      title: '8파 · 혈염 요충 쇄도',
+      hint: '28마리 물량 + 영호 쇄도 — 광역 화력 및 전역 시너지 점검',
       clearBonus: 60,
+      scale: { hpMult: 1.25, spdMult: 1.0, armorAdd: 0 },
       groups: [
-        { enemyId: 'general', count: 5, interval: 0.85 },
-        { enemyId: 'midboss2', count: 1, interval: 1.5, delayBefore: 0.9 }
+        { enemyId: 'swarm', count: 28, interval: 0.36 },
+        { enemyId: 'fox', count: 8, interval: 0.48, delayBefore: 0.6 }
       ]
     },
     {
       number: 9,
-      title: '9파 · 요장 총공세',
-      hint: '최종 결전 직전 마지막 영석 수급 — 상점 리롤로 최종 신화·시너지 완성',
-      clearBonus: 64,
+      title: '9파 · 고대 요장 선봉',
+      hint: '정예 요장 + 석괴 복합 공세 · 클리어 시 기연 유물 #3 획득!',
+      clearBonus: 68,
+      scale: { hpMult: 1.3, spdMult: 1.0, armorAdd: 0 },
       groups: [
-        { enemyId: 'general', count: 12, interval: 0.72 },
-        { enemyId: 'fox', count: 10, interval: 0.52, delayBefore: 0.8 }
+        { enemyId: 'general', count: 10, interval: 0.74 },
+        { enemyId: 'golem', count: 6, interval: 0.88, delayBefore: 0.7 }
       ]
     },
     {
       number: 10,
-      title: '10파 · [최종보스] 천년 요수왕',
-      hint: '최종보스 유출 시 즉시 패배! 고유 신화 2~3기와 전역 시너지로 격파하세요',
-      clearBonus: 100,
+      title: '10파 · [2막 대보스] 천년 요수왕',
+      hint: '칭호 1개(천겁 2개) · 원영(Lv.4 · 320g) 돌파 및 신화 2~3기 점검 시점',
+      clearBonus: 85,
       groups: [
-        { enemyId: 'armored', count: 6, interval: 0.7 },
-        { enemyId: 'general', count: 4, interval: 0.82, delayBefore: 0.8 },
+        { enemyId: 'general', count: 6, interval: 0.8 },
+        { enemyId: 'midboss2', count: 1, interval: 1.5, delayBefore: 0.9 }
+      ]
+    },
+    {
+      number: 11,
+      title: '11파 · 마군 진격',
+      hint: '3막 개시 · 15파 최종보스 태고 마존의 칭호 2종 예고 확인!',
+      clearBonus: 75,
+      scale: { hpMult: 1.25, spdMult: 1.04, armorAdd: 1 },
+      groups: [
+        { enemyId: 'general', count: 14, interval: 0.68 },
+        { enemyId: 'fox', count: 12, interval: 0.48, delayBefore: 0.6 }
+      ]
+    },
+    {
+      number: 12,
+      title: '12파 · 혈염 석괴 대군',
+      hint: '대물량 + 중갑 석괴 · 클리어 시 마지막 스토리 기연 유물 #4 획득!',
+      clearBonus: 85,
+      scale: { hpMult: 1.45, spdMult: 1.06, armorAdd: 2 },
+      groups: [
+        { enemyId: 'swarm', count: 34, interval: 0.34 },
+        { enemyId: 'golem', count: 10, interval: 0.8, delayBefore: 0.6 }
+      ]
+    },
+    {
+      number: 13,
+      title: '13파 · 철갑 요장 군단',
+      hint: '고방어 군단 — 방깎·독·신화 집중 화력으로 돌파하세요',
+      clearBonus: 95,
+      scale: { hpMult: 1.7, spdMult: 1.08, armorAdd: 3 },
+      groups: [
+        { enemyId: 'armored', count: 16, interval: 0.6 },
+        { enemyId: 'general', count: 14, interval: 0.68, delayBefore: 0.6 }
+      ]
+    },
+    {
+      number: 14,
+      title: '14파 · 총공세 전야',
+      hint: '최종 결전 직전! 화신(Lv.5 · 480g) 돌파로 최종딜과 시너지 상한을 끌어올리세요',
+      clearBonus: 110,
+      scale: { hpMult: 2.0, spdMult: 1.1, armorAdd: 4 },
+      groups: [
+        { enemyId: 'general', count: 16, interval: 0.64 },
+        { enemyId: 'fox', count: 16, interval: 0.45, delayBefore: 0.5 },
+        { enemyId: 'golem', count: 8, interval: 0.78, delayBefore: 0.6 }
+      ]
+    },
+    {
+      number: 15,
+      title: '15파 · [3막 최종보스] 태고 마존',
+      hint: '칭호 2개 보유 · 유출 시 즉시 패배! 격파 시 승리 및 무한모드(16파~) 해금',
+      clearBonus: 160,
+      groups: [
+        { enemyId: 'general', count: 8, interval: 0.72 },
+        { enemyId: 'golem', count: 4, interval: 0.85, delayBefore: 0.7 },
         { enemyId: 'boss', count: 1, interval: 1.5, delayBefore: 1.0 }
       ]
     }
   ];
 
   window.GAME_DATA = {
-    version: '0.3.1',
+    version: '0.4.0',
     config: CONFIG,
+    realms: REALMS,
+    daeseungConfig: DAESEUNG_CONFIG,
+    maps: MAPS,
+    mapOrder: MAP_ORDER,
+    map: MAPS[CONFIG.defaultMapId], // 구형 render.js 호환용 기본 맵 참조
+    spiritVeins: SPIRIT_VEINS,
+    bossAffixes: BOSS_AFFIXES,
+    bossAffixOrder: BOSS_AFFIX_ORDER,
+    tribulationCurses: TRIBULATION_CURSES,
+    curseOrder: CURSE_ORDER,
+    unexpectedEvents: UNEXPECTED_EVENTS,
     targetingModes: TARGETING_MODES,
     globalSynergies: GLOBAL_SYNERGIES,
     synergyOrder: SYNERGY_ORDER,
     activeTheme: 'inkCave',
     themes: THEMES,
-    map: MAP,
     towerOrder: TOWER_ORDER,
     comboIds: NORMALIZED.comboIds,
     mythicIds: NORMALIZED.mythicIds,

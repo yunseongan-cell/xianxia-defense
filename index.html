@@ -3,29 +3,29 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>선협 오행 진법 디펜스 v0.3.1</title>
+  <title>선협 오행 진법 디펜스 v0.4</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="app-shell">
-    <!-- 상단 HUD: 타이틀 · 자원 · 전투 제어 · 난이도 · 조합표 -->
+    <!-- 상단 HUD: 타이틀 · 자원 · 0파 맵/난이도/재앙 · 전투 제어 · 조합표 -->
     <header class="hud-bar">
       <div class="brand">
         <span class="brand-seal" aria-hidden="true">陣</span>
         <div class="brand-text">
           <h1>선협 오행 진법 디펜스</h1>
-          <span class="version-tag">v0.3.1 · 금단기 해금 · 천겁 모드 · 전역 시너지</span>
+          <span class="version-tag">v0.4 · 경지 돌파 · 오행 영맥 · 보스 칭호 · 천겁 재앙</span>
         </div>
       </div>
 
       <div class="stats-group" aria-label="전투 현황">
         <div class="stat-pill">
           <span class="stat-label">웨이브</span>
-          <strong id="hud-wave" class="stat-value">0 / 10</strong>
+          <strong id="hud-wave" class="stat-value">0 / 15</strong>
         </div>
         <div id="hud-towers-pill" class="stat-pill stat-towers">
           <span class="stat-label">진법</span>
-          <strong id="hud-towers" class="stat-value">0 / 16</strong>
+          <strong id="hud-towers" class="stat-value">0 / 6</strong>
         </div>
         <div class="stat-pill stat-gold">
           <span class="stat-label">영석</span>
@@ -46,7 +46,9 @@
       </div>
 
       <div class="controls-group">
+        <button id="btn-map" class="btn btn-map" type="button" title="1파 시작 전 전장 맵 전환 (배치된 진법은 100% 환불)">맵: 구곡 계곡</button>
         <button id="btn-difficulty" class="btn btn-difficulty" type="button" title="1파 시작 전 입문/천겁 난이도 전환">입문</button>
+        <span id="curse-badge" class="curse-badge hidden" title=""></span>
         <button id="btn-codex" class="btn btn-codex" type="button">조합표</button>
         <button id="btn-wave" class="btn btn-primary" type="button">1파 시작</button>
         <button id="btn-speed" class="btn btn-toggle" type="button" aria-pressed="false">1x</button>
@@ -66,20 +68,22 @@
       <div class="wave-banner" aria-live="polite">
         <div class="wave-banner-top">
           <span id="wave-title" class="wave-title">1파 · 요랑 정찰대</span>
-          <span id="wave-hint" class="wave-hint">상점에서 진법 2기 배치 후 첫 2시너지 준비 (1파 시작 전 입문/천겁 선택 가능)</span>
+          <span id="boss-preview-bar" class="boss-preview-bar" title=""></span>
+          <span id="wave-hint" class="wave-hint">0파에서 맵·난이도를 고르고 오행 영맥(명당)에 진법을 배치하세요!</span>
           <span id="toast-msg" class="toast-msg" role="status"></span>
         </div>
         <div id="wave-chips" class="wave-chips" aria-label="차기 웨이브 요수 정보"></div>
 
-        <!-- 보스 경고 배너 + 강조 체력바 (비파괴 라이브 갱신 · 보스 처치 시 자동 숨김) -->
+        <!-- 보스 경고 배너 + 강조 체력바/보호막바 (비파괴 라이브 갱신 · 보스 처치 시 자동 숨김) -->
         <div id="boss-bar" class="boss-bar hidden" role="status" aria-live="polite">
           <div class="boss-bar-head">
             <span id="boss-bar-badge" class="boss-alert-badge">최종보스 · 유출 시 즉시 패배</span>
-            <strong id="boss-bar-name" class="boss-bar-name">천년 요수왕</strong>
-            <span id="boss-bar-hp" class="boss-bar-hp">17,000 / 17,000</span>
+            <strong id="boss-bar-name" class="boss-bar-name">태고 마존</strong>
+            <span id="boss-bar-hp" class="boss-bar-hp">42,000 / 42,000</span>
           </div>
           <div class="boss-hp-track">
             <div id="boss-hp-fill" class="boss-hp-fill" style="width: 100%"></div>
+            <div id="boss-shield-fill" class="boss-shield-fill" style="width: 0%"></div>
           </div>
         </div>
       </div>
@@ -89,18 +93,24 @@
       </div>
     </main>
 
-    <!-- 하단 도크: 4칸 진법 상점(리롤/잠금) + 선택 진법 인스펙터(융합/타게팅/판매) -->
+    <!-- 하단 도크: 4칸 진법 상점(경지 돌파/리롤/잠금) + 선택 진법 인스펙터(융합/타게팅/판매) -->
     <footer class="control-dock">
       <section class="shop-panel" aria-label="진법 상점">
         <div class="panel-head shop-head">
           <div class="shop-head-left">
             <h2>진법 상점</h2>
-            <span id="shop-tier-hint" class="hotkey-hint">단축키 1~4 · R 리롤 · C 조합표 · Space 시작/정지</span>
+            <span id="shop-tier-hint" class="hotkey-hint">1~4 배치 · R 리롤 · L 경지 · C 조합표 · Space 시작/정지</span>
           </div>
-          <button id="btn-shop-reroll" class="btn btn-reroll" type="button">상점 리롤 (15)</button>
+          <div class="shop-head-actions">
+            <button id="btn-realm" class="btn realm-btn" type="button" title="경지 돌파 (단축키 L)">
+              <span class="realm-btn-main">연기 Lv.1 → 축기 (80g) [L]</span>
+              <span class="realm-btn-meta">배치 0/6 · 신화 0/0</span>
+            </button>
+            <button id="btn-shop-reroll" class="btn btn-reroll" type="button">상점 리롤 (15)</button>
+          </div>
         </div>
         <div id="shop-grid" class="shop-grid"></div>
-        <div id="relic-strip" class="relic-strip hidden" aria-label="보유 기연 유물"></div>
+        <div id="relic-strip" class="relic-strip hidden" aria-label="보유 기연 유물 및 비급"></div>
       </section>
 
       <aside class="inspector-panel" aria-label="선택 진법 상세">
@@ -110,10 +120,11 @@
   </div>
 
   <!-- 뷰포트 기준 고정 모달 (.canvas-frame 밖 분리) -->
+  <!-- 1) 기연 유물 3지선다 모달 -->
   <div id="choice-overlay" class="result-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="choice-title">
     <div class="choice-modal">
       <p id="choice-badge" class="result-badge">기연 유물 각성</p>
-      <div id="choice-unlock-banner" class="choice-unlock-banner hidden">★ 금단기 돌파 — Tier 3 신화 진법 융합이 해금되었습니다!</div>
+      <div id="choice-unlock-banner" class="choice-unlock-banner hidden"></div>
       <h2 id="choice-title">기연 유물을 선택하세요</h2>
       <p id="choice-desc" class="result-desc"></p>
       <div id="choice-grid" class="choice-grid"></div>
@@ -124,7 +135,23 @@
     </div>
   </div>
 
-  <!-- 조합표(도감) 모달 -->
+  <!-- 2) 돌발 기연 & 심마 이벤트 모달 (phase: 'event') -->
+  <div id="event-overlay" class="result-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="event-title">
+    <div class="choice-modal event-modal">
+      <p id="event-badge" class="result-badge">돌발 기연</p>
+      <h2 id="event-title">심마의 거래</h2>
+      <p id="event-desc" class="result-desc"></p>
+      <div id="event-grid" class="event-grid">
+        <button id="btn-event-risk" type="button" class="choice-card event-card event-card--risk"></button>
+        <button id="btn-event-safe" type="button" class="choice-card event-card event-card--safe"></button>
+      </div>
+      <div class="choice-footer event-footer">
+        <span class="choice-gold-pill">보유 영석 <strong id="event-gold">0</strong> · 생명 <strong id="event-lives">15</strong></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3) 조합표(도감) 모달 -->
   <div id="codex-overlay" class="result-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="codex-title">
     <div class="codex-modal">
       <div class="codex-head">
@@ -134,20 +161,20 @@
         </div>
         <button id="btn-codex-close" class="btn btn-ghost" type="button">닫기 (ESC)</button>
       </div>
-      <p class="codex-sub">전장 어디에 있든 재료 1속성을 흡수해 즉시 융합합니다. (시너지 손실 0 · 2속성 10쌍 전부 신화 도달 가능)</p>
+      <p class="codex-sub">전장 어디에 있든 재료 1속성을 흡수해 즉시 융합합니다. (영맥 밖 재료 우선 흡수 · 시너지 손실 0 · 금단 Lv.3 경지 돌파 후 신화 해금)</p>
       <div id="codex-body" class="codex-body"></div>
     </div>
   </div>
 
-  <!-- 승리 / 패배 결과 모달 -->
+  <!-- 4) 승리 / 패배 결과 모달 -->
   <div id="result-overlay" class="result-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
     <div class="result-card">
-      <p id="result-badge" class="result-badge">방어 성공</p>
-      <h2 id="result-title">천년 요수왕 격파!</h2>
+      <p id="result-badge" class="result-badge">15파 방어 성공</p>
+      <h2 id="result-title">태고 마존 격파!</h2>
       <p id="result-desc" class="result-desc"></p>
       <dl id="result-stats" class="result-stats"></dl>
       <div class="result-actions">
-        <button id="btn-overlay-endless" class="btn btn-endless btn-lg hidden" type="button">무한 수련 계속하기 (11파~)</button>
+        <button id="btn-overlay-endless" class="btn btn-endless btn-lg hidden" type="button">무한 수련 계속하기 (16파~)</button>
         <button id="btn-overlay-restart" class="btn btn-primary btn-lg" type="button">다시 도전하기</button>
       </div>
     </div>
