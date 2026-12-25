@@ -305,6 +305,51 @@
     return generateEndlessWave(waveNumber);
   }
 
+  function getDifficultyPreset(difficulty) {
+    const presets = DATA.config.difficultyPresets;
+    return difficulty === 'hard' ? presets.hard : presets.normal;
+  }
+
+  function getEffectiveEnemyStats(enemyId, waveDef, difficulty) {
+    const tpl = DATA.enemies[enemyId];
+    if (!tpl) return null;
+    const diff = getDifficultyPreset(difficulty);
+    const scale = waveDef && waveDef.scale ? waveDef.scale : null;
+    const hpMult = (scale ? scale.hpMult : 1) * diff.hpMult;
+    const spdMult = (scale ? scale.spdMult : 1) * diff.speedMult;
+    const armorAdd = scale ? scale.armorAdd : 0;
+
+    return {
+      maxHp: Math.max(1, Math.round(tpl.maxHp * hpMult)),
+      speed: Math.max(1, Math.round(tpl.speed * spdMult)),
+      armor: tpl.armor + armorAdd,
+      regenPerSec: tpl.regenPerSec ? Math.round(tpl.regenPerSec * Math.sqrt(scale ? scale.hpMult : 1)) : 0,
+      slowResist: tpl.slowResist || 0,
+      reward: Math.max(1, Math.round(tpl.reward * diff.goldMult)),
+      livesCost: tpl.livesCost
+    };
+  }
+
+  function getWaveClearBonus(waveDef, difficulty) {
+    const raw = waveDef ? waveDef.clearBonus : 30;
+    const diff = getDifficultyPreset(difficulty);
+    return Math.max(1, Math.round(raw * diff.goldMult));
+  }
+
+  function getScaledSynergyValue(spec, waveNum) {
+    if (typeof spec === 'number') return spec;
+    if (!spec || typeof spec.base !== 'number') return 0;
+    const w = Math.max(1, waveNum || 1);
+    return Math.max(1, Math.round(spec.base + w * (spec.perWave || 0)));
+  }
+
+  function hasMythicOnBoard(state, mythicId) {
+    for (let i = 0; i < state.towers.length; i++) {
+      if (state.towers[i].typeId === mythicId) return true;
+    }
+    return false;
+  }
+
   /* ------------------------------------------------------------------------
    * 5. 4칸 진법 상점 (초기 4속성 확정 · 잠금 · 리롤 · 원자 구매)
    * ------------------------------------------------------------------------ */
@@ -313,7 +358,6 @@
     let base = 0;
     if (nextWave >= 8) base = 0.3;
     else if (nextWave >= 5) base = 0.18;
-    if (base <= 0) return 0;
     return Math.min(0.65, base + (state.globalMods.shopTier2Bonus || 0));
   }
 
@@ -459,9 +503,13 @@
   /* ------------------------------------------------------------------------
    * 6. 상태 초기화 (schemaVersion: 2, 시작 즉시 ready + 4속성 상점)
    * ------------------------------------------------------------------------ */
-  function createInitialState() {
+  function createInitialState(difficulty) {
+    const diffId = difficulty === 'hard' ? 'hard' : 'normal';
     const state = {
       schemaVersion: 2,
+      difficulty: diffId,
+      mythicUnlocked: false,
+      justUnlockedMythic: false,
       phase: 'ready', // 'ready' | 'wave' | 'choice' | 'victory' | 'gameover'
       returnPhase: 'ready',
       paused: false,
@@ -514,6 +562,19 @@
 
     rollInitialShop(state);
     return state;
+  }
+
+  function setDifficulty(state, difficulty) {
+    if (state.currentWave > 0 || state.phase !== 'ready' || state.codexOpen) {
+      showToast(state, '난이도는 1파 시작 전에만 변경할 수 있습니다. (재시작 후 변경)');
+      return false;
+    }
+    const nextDiff = difficulty === 'hard' ? 'hard' : 'normal';
+    if (state.difficulty === nextDiff) return true;
+    state.difficulty = nextDiff;
+    const preset = getDifficultyPreset(nextDiff);
+    showToast(state, '난이도 변경: ' + preset.label + ' (' + preset.desc + ')', 3.2);
+    return true;
   }
 
   /* ------------------------------------------------------------------------
@@ -616,6 +677,8 @@
           needElement: needEl,
           ingredientTower: ingredient,
           fee: fee,
+          locked: false,
+          lockReason: null,
           canAfford: state.gold >= fee,
           ready: Boolean(ingredient) && state.gold >= fee
         });
@@ -651,18 +714,32 @@
 
         const ingredient = findIngredientTower(state, tower.id, needEl);
         const fee = mythicDef.mergeFee || DATA.config.mergeFeeMythicT3;
+        let locked = false;
+        let lockReason = null;
+
+        if (!state.mythicUnlocked) {
+          locked = true;
+          lockReason = '4파 중보스 격파 후 해금';
+        } else if (DATA.config.uniqueMythicOnBoard && hasMythicOnBoard(state, mythicId)) {
+          locked = true;
+          lockReason = '전장 고유 1기 (보유 중)';
+        }
+
         options.push({
           targetId: mythicId,
           targetDef: mythicDef,
           needElement: needEl,
           ingredientTower: ingredient,
           fee: fee,
+          locked: locked,
+          lockReason: lockReason,
           canAfford: state.gold >= fee,
-          ready: Boolean(ingredient) && state.gold >= fee
+          ready: !locked && Boolean(ingredient) && state.gold >= fee
         });
       }
       options.sort(function (a, b) {
         if (a.ready !== b.ready) return a.ready ? -1 : 1;
+        if (a.locked !== b.locked) return a.locked ? 1 : -1;
         return 0;
       });
       return options;
@@ -685,6 +762,23 @@
       }
     }
     if (!picked) return false;
+
+    // 엔진 본체 직접 가드 (UI 우회 호출 원천 차단)
+    if (picked.targetDef.tier === 3) {
+      if (!state.mythicUnlocked) {
+        showToast(state, '4파 중보스 격파(금단기 돌파) 후 신화 융합이 해금됩니다.');
+        return false;
+      }
+      if (DATA.config.uniqueMythicOnBoard && hasMythicOnBoard(state, picked.targetId)) {
+        showToast(state, picked.targetDef.shortName + '는 전장에 최대 1기만 보유할 수 있습니다.');
+        return false;
+      }
+    }
+    if (picked.locked) {
+      showToast(state, picked.lockReason || '아직 융합할 수 없습니다.');
+      return false;
+    }
+
     if (!picked.ingredientTower) {
       showToast(state, '전장에 ' + DATA.towers[picked.needElement].shortName + ' 1속성 진법이 필요합니다.');
       return false;
@@ -810,6 +904,7 @@
 
     state.pendingChoices = [];
     state.choiceRerollRemaining = 0;
+    state.justUnlockedMythic = false;
     state.phase = state.returnPhase || 'ready';
     state.paused = state.pausedBeforeModal;
     showToast(state, '기연 획득: ' + card.title);
@@ -1008,23 +1103,21 @@
     const tpl = DATA.enemies[enemyId];
     if (!tpl) return;
     const startPos = PATH.points[0];
-    const hpMult = scale ? scale.hpMult : 1;
-    const spdMult = scale ? scale.spdMult : 1;
-    const armorAdd = scale ? scale.armorAdd : 0;
-    const maxHp = Math.round(tpl.maxHp * hpMult);
+    const eff = getEffectiveEnemyStats(enemyId, scale ? { scale: scale } : state.activeWaveDef, state.difficulty);
+    if (!eff) return;
 
     state.enemies.push({
       id: state.nextEntityId++,
       typeId: tpl.id,
       name: tpl.name,
-      hp: maxHp,
-      maxHp: maxHp,
-      speed: Math.round(tpl.speed * spdMult),
-      armor: tpl.armor + armorAdd,
-      regenPerSec: tpl.regenPerSec ? Math.round(tpl.regenPerSec * Math.sqrt(hpMult)) : 0,
-      slowResist: tpl.slowResist || 0,
-      reward: tpl.reward,
-      livesCost: tpl.livesCost,
+      hp: eff.maxHp,
+      maxHp: eff.maxHp,
+      speed: eff.speed,
+      armor: eff.armor,
+      regenPerSec: eff.regenPerSec,
+      slowResist: eff.slowResist,
+      reward: eff.reward,
+      livesCost: eff.livesCost,
       radius: tpl.radius,
       color: tpl.color,
       stroke: tpl.stroke,
@@ -1194,7 +1287,8 @@
     // 목(2/4) 역병: 독 상태 적 사망 시 독안개 폭발 + 주변 독 전염
     if (enemy.statuses.poison && syn.tiers.wood >= 2) {
       const tierCfg = DATA.globalSynergies.wood.tiers[syn.tiers.wood];
-      const burstDmg = Math.round(tierCfg.burstDamage * procMult);
+      const baseBurst = getScaledSynergyValue(tierCfg.burstDamage, state.currentWave);
+      const burstDmg = Math.round(baseBurst * procMult);
       const srcPoison = enemy.statuses.poison;
       addRingVfx(state, enemy.x, enemy.y, tierCfg.spreadRadius, '#2dd4bf', 0.36);
       pushFloatingText(state, enemy.x, enemy.y - 24, '독폭발!', '#2dd4bf', 0.95);
@@ -1225,7 +1319,8 @@
     // 화(4) 작열: 화상 적 사망 시 65px 2차 불꽃 폭발
     if (enemy.statuses.burn && syn.tiers.fire >= 4) {
       const tierCfg = DATA.globalSynergies.fire.tiers[4];
-      const blastDmg = Math.round(tierCfg.deathBlastDamage * procMult);
+      const baseBlast = getScaledSynergyValue(tierCfg.deathBlastDamage, state.currentWave);
+      const blastDmg = Math.round(baseBlast * procMult);
       addRingVfx(state, enemy.x, enemy.y, tierCfg.deathBlastRadius, '#ff5a36', 0.32);
 
       for (let i = 0; i < state.enemies.length; i++) {
@@ -1417,9 +1512,10 @@
           applyStatusList(e, proj.effects, proj.towerId);
         }
         if (fireCfg) {
+          const baseBurn = getScaledSynergyValue(fireCfg.burnTickDamage, state.currentWave);
           applyStatusEffect(e, {
             type: 'burn',
-            tickDamage: Math.round(fireCfg.burnTickDamage * procMult),
+            tickDamage: Math.round(baseBurn * procMult),
             duration: fireCfg.burnDuration
           }, proj.towerId);
         }
@@ -1440,9 +1536,10 @@
       applyStatusList(primaryTarget, proj.effects, proj.towerId);
       if (hasEl('fire') && syn.tiers.fire >= 2) {
         const fireCfg = DATA.globalSynergies.fire.tiers[syn.tiers.fire];
+        const baseBurn = getScaledSynergyValue(fireCfg.burnTickDamage, state.currentWave);
         applyStatusEffect(primaryTarget, {
           type: 'burn',
-          tickDamage: Math.round(fireCfg.burnTickDamage * procMult),
+          tickDamage: Math.round(baseBurn * procMult),
           duration: fireCfg.burnDuration
         }, proj.towerId);
       }
@@ -1469,7 +1566,7 @@
       spawnOrRefreshHazard(state, impactX, impactY, hazardEff, proj.towerId);
     }
 
-    // 3) 태극빙뢰 고유 연쇄 빙뢰 (chainLightning)
+    // 3) 태극빙뢰 고유 연쇄 빙뢰 (applyStatusList 호출 전 기존 둔화 여부 wasSlowed 먼저 캡처)
     if (chainEff) {
       const targets = [];
       for (let i = 0; i < state.enemies.length; i++) {
@@ -1486,9 +1583,10 @@
       const limit = Math.min(chainEff.targets, targets.length);
       for (let i = 0; i < limit; i++) {
         const e = targets[i].enemy;
+        const wasSlowed = Boolean(e.statuses.slow);
         applyStatusList(e, proj.effects, proj.towerId);
         let chainDmg = Math.round(baseDmg * chainEff.ratio);
-        if (chainEff.bonusVsSlowed && e.statuses.slow) {
+        if (chainEff.bonusVsSlowed && wasSlowed) {
           chainDmg = Math.round(chainDmg * (1 + chainEff.bonusVsSlowed));
         }
         addBeamVfx(state, prevX, prevY, e.x, e.y, '#93c5fd', 3, 0.25);
@@ -1540,7 +1638,8 @@
       if (primaryTarget.waterHitCounter >= cfg.hitsNeeded) {
         primaryTarget.waterHitCounter = 0;
         const frozen = applyHardCC(primaryTarget, 'freeze', cfg.freezeDuration);
-        const shatterDmg = Math.round(cfg.shatterDamage * procMult);
+        const baseShatter = getScaledSynergyValue(cfg.shatterDamage, state.currentWave);
+        const shatterDmg = Math.round(baseShatter * procMult);
         addFreezeVfx(state, primaryTarget.x, primaryTarget.y, primaryTarget.radius + 10);
         pushFloatingText(state, primaryTarget.x, primaryTarget.y - 22, frozen ? '빙결!' : '쇄빙!', '#93c5fd', 0.95);
         applyDamage(state, primaryTarget, shatterDmg, {
@@ -1580,11 +1679,12 @@
       }
     }
 
-    // 7) [전역 시너지] 오행조화(5) — 기본 착탄 시 15% 확률 오행 낙뢰
+    // 7) [전역 시너지] 오행조화(5) — 기본 착탄 시 15% 확률 오행 낙뢰 (웨이브 비례)
     if (syn.tiers.harmony >= 5) {
       const cfg = DATA.globalSynergies.harmony.tiers[5];
       if (Math.random() < cfg.procChance) {
-        const boltDmg = Math.round(cfg.damage * procMult);
+        const baseBolt = getScaledSynergyValue(cfg.damage, state.currentWave);
+        const boltDmg = Math.round(baseBolt * procMult);
         addLightningVfx(state, impactX, impactY, cfg.radius, '#c084fc');
         pushFloatingText(state, impactX, impactY - 28, '오행 낙뢰!', '#e9d5ff', 1.05);
         for (let i = 0; i < state.enemies.length; i++) {
@@ -1875,10 +1975,19 @@
     }
 
     const waveDef = state.activeWaveDef || getWaveDef(state.currentWave);
-    const bonus = (waveDef ? waveDef.clearBonus : 30) + (state.globalMods.waveGoldBonus || 0);
+    const baseClearBonus = getWaveClearBonus(waveDef, state.difficulty);
+    const bonus = baseClearBonus + (state.globalMods.waveGoldBonus || 0);
     state.gold += bonus;
     state.projectiles = [];
     state.hazards = [];
+
+    // 4파 중보스 완전 격파 시 금단기 돌파 -> Tier 3 신화 융합 해금
+    let unlockedNow = false;
+    if (!state.mythicUnlocked && state.currentWave >= DATA.config.mythicUnlockWave) {
+      state.mythicUnlocked = true;
+      state.justUnlockedMythic = true;
+      unlockedNow = true;
+    }
 
     // 매 웨이브 종료 시 잠금 슬롯 유지 + 상점 자동 갱신
     refreshShop(state, true, true);
@@ -1895,7 +2004,13 @@
       : ((state.currentWave - DATA.config.storyWaves) % DATA.config.endlessBossInterval === 0);
 
     if (isRelicWave) {
-      showToast(state, state.currentWave + '파 돌파! (+' + bonus + ' 영석 · 기연 유물 선택)', 3.2);
+      showToast(
+        state,
+        unlockedNow
+          ? '★ 금단기 돌파! 신화 융합 해금 (+' + bonus + ' 영석)'
+          : state.currentWave + '파 돌파! (+' + bonus + ' 영석 · 기연 유물 선택)',
+        3.6
+      );
       openRelicModal(state);
     } else {
       state.phase = 'ready';
@@ -1924,6 +2039,12 @@
     cellToCenter: cellToCenter,
     getCanonicalTowerId: getCanonicalTowerId,
     getMaxTowers: getMaxTowers,
+    getDifficultyPreset: getDifficultyPreset,
+    setDifficulty: setDifficulty,
+    getEffectiveEnemyStats: getEffectiveEnemyStats,
+    getWaveClearBonus: getWaveClearBonus,
+    getScaledSynergyValue: getScaledSynergyValue,
+    hasMythicOnBoard: hasMythicOnBoard,
     getActiveSynergies: getActiveSynergies,
     getWaveDef: getWaveDef,
     generateEndlessWave: generateEndlessWave,

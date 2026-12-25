@@ -33,6 +33,11 @@
   }
 
   const actions = {
+    toggleDifficulty: function () {
+      const next = state.difficulty === 'hard' ? 'normal' : 'hard';
+      Engine.setDifficulty(state, next);
+      UI.sync(state);
+    },
     startWave: function () {
       if (isModalBlockingInput()) return;
       Engine.startNextWave(state);
@@ -105,7 +110,8 @@
       UI.sync(state);
     },
     restart: function () {
-      state = Engine.createInitialState();
+      const keepDiff = state.difficulty;
+      state = Engine.createInitialState(keepDiff);
       uiState.hoverCell = null;
       uiState.hoveredConsumeTowerId = null;
       UI.resetCache();

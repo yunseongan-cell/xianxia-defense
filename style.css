@@ -1,9 +1,8 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.3 — 먹색 동굴 UI 스타일시트
+ * 선협 오행 진법 디펜스 v0.3.1 — 먹색 동굴 UI 스타일시트
  * --------------------------------------------------------------------------
- * - 4칸 진법 상점(모바일 2x2), 전장 전역 시너지 바(선택 시 즉시 프리뷰 강조)
- * - 최종보스/중보스 강조 체력바, 3갈래 신화 융합 인스펙터, [조합표] 고정 모달
- * - WCAG AA 대비 및 모바일 세로(390x844) 무잘림 반응형
+ * - 4칸 진법 상점(모바일 2x2), 전역 시너지 바, 천겁(하드) 토글, 금단기 해금 배너
+ * - 최종보스/중보스 강조 체력바, 3갈래 신화 융합 인스펙터, [조합표] 정밀 배지
  * ========================================================================== */
 
 :root {
@@ -1115,6 +1114,87 @@ body {
   font-size: 11.5px;
   color: var(--text-sub);
   line-height: 1.4;
+}
+
+.codex-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.codex-status-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.codex-status-badge.is-owned {
+  background: rgba(254, 240, 138, 0.2);
+  color: #fef08a;
+  border: 1px solid rgba(254, 240, 138, 0.55);
+}
+.codex-status-badge.is-locked {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+.codex-status-badge.is-ready {
+  background: rgba(74, 222, 128, 0.22);
+  color: #86efac;
+  border: 1px solid rgba(74, 222, 128, 0.6);
+}
+.codex-status-badge.is-need-gold {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.5);
+}
+.codex-status-badge.is-need-mat {
+  background: rgba(148, 163, 184, 0.1);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.codex-base-row {
+  font-size: 11px;
+  color: var(--text-sub);
+}
+.codex-base-row strong {
+  color: #93c5fd;
+}
+
+/* 천겁(하드) 난이도 토글 & 금단기 돌파 배너 & 잠긴 융합 버튼 */
+.btn-difficulty {
+  background: rgba(45, 212, 191, 0.14);
+  border-color: rgba(45, 212, 191, 0.45);
+  color: #99f6e4;
+}
+.btn-difficulty.is-hard {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(244, 63, 94, 0.72);
+  color: #fecdd3;
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.22);
+}
+
+.choice-unlock-banner {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(254, 240, 138, 0.18), rgba(255, 90, 54, 0.16));
+  border: 1px solid rgba(254, 240, 138, 0.65);
+  color: #fef08a;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.fusion-btn.is-locked {
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.7);
+}
+.fusion-btn.is-locked .fusion-btn-mat {
+  color: #fbbf24;
 }
 
 /* 결과 통계 */

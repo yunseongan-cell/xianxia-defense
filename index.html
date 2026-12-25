@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>선협 오행 진법 디펜스 v0.3</title>
+  <title>선협 오행 진법 디펜스 v0.3.1</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="app-shell">
-    <!-- 상단 HUD: 타이틀 · 자원 · 전투 제어 · 조합표 -->
+    <!-- 상단 HUD: 타이틀 · 자원 · 전투 제어 · 난이도 · 조합표 -->
     <header class="hud-bar">
       <div class="brand">
         <span class="brand-seal" aria-hidden="true">陣</span>
         <div class="brand-text">
           <h1>선협 오행 진법 디펜스</h1>
-          <span class="version-tag">v0.3 · 진법 상점 · 전역 시너지 · 신화 융합</span>
+          <span class="version-tag">v0.3.1 · 금단기 해금 · 천겁 모드 · 전역 시너지</span>
         </div>
       </div>
 
@@ -46,6 +46,7 @@
       </div>
 
       <div class="controls-group">
+        <button id="btn-difficulty" class="btn btn-difficulty" type="button" title="1파 시작 전 입문/천겁 난이도 전환">입문</button>
         <button id="btn-codex" class="btn btn-codex" type="button">조합표</button>
         <button id="btn-wave" class="btn btn-primary" type="button">1파 시작</button>
         <button id="btn-speed" class="btn btn-toggle" type="button" aria-pressed="false">1x</button>
@@ -65,7 +66,7 @@
       <div class="wave-banner" aria-live="polite">
         <div class="wave-banner-top">
           <span id="wave-title" class="wave-title">1파 · 요랑 정찰대</span>
-          <span id="wave-hint" class="wave-hint">상점에서 진법 2~3기 배치 후 첫 2시너지를 노려보세요</span>
+          <span id="wave-hint" class="wave-hint">상점에서 진법 2기 배치 후 첫 2시너지 준비 (1파 시작 전 입문/천겁 선택 가능)</span>
           <span id="toast-msg" class="toast-msg" role="status"></span>
         </div>
         <div id="wave-chips" class="wave-chips" aria-label="차기 웨이브 요수 정보"></div>
@@ -75,7 +76,7 @@
           <div class="boss-bar-head">
             <span id="boss-bar-badge" class="boss-alert-badge">최종보스 · 유출 시 즉시 패배</span>
             <strong id="boss-bar-name" class="boss-bar-name">천년 요수왕</strong>
-            <span id="boss-bar-hp" class="boss-bar-hp">14,600 / 14,600</span>
+            <span id="boss-bar-hp" class="boss-bar-hp">17,000 / 17,000</span>
           </div>
           <div class="boss-hp-track">
             <div id="boss-hp-fill" class="boss-hp-fill" style="width: 100%"></div>
@@ -112,6 +113,7 @@
   <div id="choice-overlay" class="result-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="choice-title">
     <div class="choice-modal">
       <p id="choice-badge" class="result-badge">기연 유물 각성</p>
+      <div id="choice-unlock-banner" class="choice-unlock-banner hidden">★ 금단기 돌파 — Tier 3 신화 진법 융합이 해금되었습니다!</div>
       <h2 id="choice-title">기연 유물을 선택하세요</h2>
       <p id="choice-desc" class="result-desc"></p>
       <div id="choice-grid" class="choice-grid"></div>
