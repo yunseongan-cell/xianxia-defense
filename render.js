@@ -1,12 +1,12 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.4.2 — 수묵 선협 캔버스 렌더러 (window.GameRender)
+ * 선협 오행 진법 디펜스 v0.5.0 — 수묵 선협 캔버스 렌더러 (window.GameRender)
  * --------------------------------------------------------------------------
  * - state 절대 수정 금지 (100% 읽기 전용 · 비결정론 난수 호출 0건)
  * - 오프스크린 캔버스 캐싱(mapId/DPR 키): 수묵 산수 배경 · 한지 결 · 돌길 경로 60fps 보장
  * - 동적 맵(구곡 계곡 / 태극 회오리 중앙 수련처 태극진 핵) + 외곽 오행 영맥 주속성 공명/비공명 연출
- * - Tier 1 오행 문양 · Tier 2 이중 합진 · Tier 3 신화 4종 전용 프로시저럴 2D 아트
- * - 요수 11종 고유 실루엣 + 보스 칭호 5종([철갑][분열][위압][질풍][재생]) 직관적 시각 피드백
- * - v0.4.2 로컬 타격감(feelState): 결정론적 마이크로 셰이크 · 히트 플래시 · 화면 외곽 비네트
+ * - Tier 1 오행 문양 · Tier 2 이중 합진 · Tier 3 신화 4종 2D 아트 + 2택1 분기 각성 오라 · 제련 별(★1~★5)
+ * - 요수 11종 실루엣 + 보스 칭호 5종 + [팔문금쇄] 취약 표식 + 준비 단계 진법 이전 호버 프리뷰
+ * - 로컬 타격감(feelState): 결정론적 마이크로 셰이크 · 수묵 충격파(awaken/refine/move 포함) · 외곽 비네트
  * ========================================================================== */
 
 (function () {
@@ -214,6 +214,49 @@
           age: 0,
           duration: 0.18,
           maxRadius: 34,
+          angleOffset: 0
+        });
+      } else if (type === 'awaken') {
+        // 신화 2택1 분기 각성: 금옥 수묵 충격파 + 4.5px/0.28s 셰이크 + 은은한 금옥 비네트 (<= 0.18)
+        triggerShake(4.5, 0.28);
+        triggerVignette(color || '#fef08a', 0.18, 0.30);
+        pushFeelEffect({
+          kind: 'awakenBurst',
+          x: fxX,
+          y: fxY,
+          color: color || '#fef08a',
+          accent: '#2dd4bf',
+          age: 0,
+          duration: 0.44,
+          maxRadius: 102,
+          angleOffset: nextFeelRand() * Math.PI * 2
+        });
+      } else if (type === 'refine') {
+        // 무한 신화 제련(★1~★5): 성광 금빛 확산 링 + 3.8px/0.24s 셰이크 + 금빛 비네트 (<= 0.16)
+        triggerShake(3.8, 0.24);
+        triggerVignette('#fef08a', 0.16, 0.26);
+        pushFeelEffect({
+          kind: 'refineBurst',
+          x: fxX,
+          y: fxY,
+          color: '#fef08a',
+          accent: '#fbbf24',
+          age: 0,
+          duration: 0.38,
+          maxRadius: 84,
+          angleOffset: nextFeelRand() * Math.PI * 2
+        });
+      } else if (type === 'move') {
+        // 준비 단계 진법 이전: 청옥 순간이동 파문 링 · 셰이크 절대 0px
+        pushFeelEffect({
+          kind: 'moveRipple',
+          x: fxX,
+          y: fxY,
+          color: color || '#2dd4bf',
+          accent: '#99f6e4',
+          age: 0,
+          duration: 0.26,
+          maxRadius: 42,
           angleOffset: 0
         });
       } else if (type === 'fuse') {
@@ -986,11 +1029,15 @@
           }
           ctx.shadowBlur = 0;
 
-          // ✦공명 표식 (위압 오라 겹침 방지 · Tier 3 신화 하단 2~3px 여유 확보 · 경계 안전 클램프)
-          const badgeY = (occTower && occTower.debuffedByAura)
+          // ✦공명 표식 (위압 오라·제련 별 겹침 방지 · Tier 3 신화 하단 여유 확보 · 경계 안전 클램프)
+          const hasRefineStars = Boolean(occTower && (occTower.refineLevel || 0) > 0);
+          const badgeY = (occTower && occTower.debuffedByAura && !hasRefineStars)
             ? (y0 + 9)
             : (y0 + cs - 5);
-          drawClampedPillLabel('✦공명', x0 + cs - 20, badgeY, color, hexToRgba(color, 0.72), {
+          const badgeX = (occTower && occTower.debuffedByAura && hasRefineStars)
+            ? (x0 + cs - 17)
+            : (x0 + cs - 20);
+          drawClampedPillLabel('✦공명', badgeX, badgeY, color, hexToRgba(color, 0.72), {
             font: '800 9px ' + FONT_SANS,
             padX: 4,
             height: 13,
@@ -1035,18 +1082,36 @@
       ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
       ctx.fill();
 
-      // 회전 마그마/혼원 룬 경계
+      // 회전 마그마/혼원 룬 경계 (팔문금쇄 장판은 팔각 청옥·자홍 취약 룬 추가)
+      const isEightGates = (h.vulnPct || 0) > 0;
       ctx.save();
       ctx.translate(h.x, h.y);
       ctx.rotate(nowSec * (isAbyss ? -0.9 : 0.7));
       ctx.globalAlpha = 0.68 * fade;
-      ctx.strokeStyle = isAbyss ? '#60a5fa' : '#ff5a36';
+      ctx.strokeStyle = isEightGates ? '#38bdf8' : (isAbyss ? '#60a5fa' : '#ff5a36');
       ctx.lineWidth = 1.6 + (h.stacks || 1) * 0.55;
       ctx.setLineDash([7, 5]);
       ctx.beginPath();
       ctx.arc(0, 0, h.radius * 0.92, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      if (isEightGates) {
+        ctx.rotate(-nowSec * 1.4);
+        ctx.globalAlpha = 0.52 * fade;
+        ctx.strokeStyle = '#f472b6';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (Math.PI / 4) * k;
+          const ox = Math.cos(a) * h.radius * 0.72;
+          const oy = Math.sin(a) * h.radius * 0.72;
+          if (k === 0) ctx.moveTo(ox, oy);
+          else ctx.lineTo(ox, oy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
       ctx.restore();
 
       if ((h.stacks || 1) > 1) {
@@ -1166,17 +1231,207 @@
     ctx.restore();
   }
 
+  // 신화 2택1 분기 각성 메타데이터 읽기 전용 조회
+  function getTowerAwakeningDef(tower) {
+    if (!tower || !tower.awakeningId || !DATA.mythicAwakenings) return null;
+    const routes = DATA.mythicAwakenings[tower.typeId];
+    if (!routes) return null;
+    for (let i = 0; i < routes.length; i++) {
+      if (routes[i].id === tower.awakeningId) return routes[i];
+    }
+    return null;
+  }
+
+  // 결정론적 5각 미세 금별 (제련 ★1~★5 · 폰트 글리프 오차 0)
+  function drawMicroStar(cx, cy, outerR, innerR) {
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI * 0.5 + (Math.PI / 5) * k;
+      const r = k % 2 === 0 ? outerR : innerR;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  // 신화 2택1 분기 각성 전용 외곽 성광 광배 (Route A 공격·금홍/뇌광 vs Route B 제어·청옥/심연 폭풍)
+  function drawMythicAwakeningAura(t, def, awDef, nowSec) {
+    const x = t.x;
+    const y = t.y;
+    const awColor = awDef.color || '#fef08a';
+    const isRouteB = awDef.route === 'B';
+    const pulse = 0.88 + 0.12 * Math.sin(nowSec * 4.4 + t.id);
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // 1) 분기 고유 외곽 확산 광배
+    const outerR = 35.5 * pulse;
+    const halo = ctx.createRadialGradient(0, 0, 14, 0, 0, outerR);
+    if (isRouteB) {
+      halo.addColorStop(0, hexToRgba(awColor, 0.34));
+      halo.addColorStop(0.55, 'rgba(56, 189, 248, 0.16)');
+      halo.addColorStop(0.82, 'rgba(139, 92, 246, 0.09)');
+      halo.addColorStop(1, 'rgba(10, 14, 22, 0)');
+    } else {
+      halo.addColorStop(0, hexToRgba(awColor, 0.36));
+      halo.addColorStop(0.55, 'rgba(244, 63, 94, 0.16)');
+      halo.addColorStop(0.82, 'rgba(251, 191, 36, 0.1)');
+      halo.addColorStop(1, 'rgba(10, 14, 22, 0)');
+    }
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!isRouteB) {
+      // [Route A] 공격형 금홍/뇌광 사방 성창 광륜 (시계방향 회전 · 날카로운 4방 창끝 + 팔문/뇌광 디테일)
+      ctx.save();
+      ctx.rotate(nowSec * 1.05 + t.id * 0.4);
+      ctx.strokeStyle = hexToRgba(awColor, 0.86);
+      ctx.lineWidth = 1.65;
+      ctx.setLineDash([7, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 29.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 4방 공격형 성창(聖槍) 다이아몬드 첨두
+      for (let k = 0; k < 4; k++) {
+        ctx.save();
+        ctx.rotate((Math.PI * 0.5) * k);
+        ctx.fillStyle = k % 2 === 0 ? awColor : '#fef08a';
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.82)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(0, -34.2);
+        ctx.lineTo(3.1, -27.2);
+        ctx.lineTo(0, -24.8);
+        ctx.lineTo(-3.1, -27.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 내곽 금홍 공명 링
+      ctx.strokeStyle = hexToRgba(awColor, 0.72 * pulse);
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24.5, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      // [Route B] 제어/폭풍형 청옥·빙하/심연 쌍월(雙月) 육각 성진 (반시계 회전 · 유선형 초승달 호 + 6방 룬 구슬)
+      ctx.save();
+      ctx.rotate(-nowSec * 0.88 + t.id * 0.5);
+
+      // 육각 성진 외곽선
+      ctx.strokeStyle = hexToRgba(awColor, 0.78);
+      ctx.lineWidth = 1.45;
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (Math.PI / 3) * k;
+        const px = Math.cos(a) * 28.5;
+        const py = Math.sin(a) * 28.5;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      // 6방 공전 성광 구슬
+      for (let k = 0; k < 6; k++) {
+        const a = (Math.PI / 3) * k;
+        ctx.fillStyle = k % 2 === 0 ? awColor : '#e0f2fe';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 28.5, Math.sin(a) * 28.5, k % 2 === 0 ? 2.5 : 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 대칭 쌍월(雙月) 폭풍 호 2개 (정방향 유영)
+      ctx.save();
+      ctx.rotate(nowSec * 1.45);
+      ctx.strokeStyle = hexToRgba(awColor, 0.9);
+      ctx.lineWidth = 2.1;
+      ctx.lineCap = 'round';
+      ctx.shadowColor = awColor;
+      ctx.shadowBlur = 7;
+      for (let k = 0; k < 2; k++) {
+        const a0 = k * Math.PI + 0.15;
+        ctx.beginPath();
+        ctx.arc(0, 0, 31.8, a0, a0 + 1.05);
+        ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  // 무한모드 신화 제련 별 표식 (★1~★5 · 타워 상단 테두리 · row===0 클램프 · 하단 공명/위압 배지 무충돌)
+  function drawMythicRefineStars(t, awDef) {
+    const level = Math.max(0, Math.min(5, t.refineLevel || 0));
+    if (level <= 0) return;
+
+    const W = DATA.map.width;
+    const starOuter = level >= 5 ? 3.5 : 3.9;
+    const starInner = starOuter * 0.46;
+    const step = level >= 5 ? 7.8 : 8.5;
+    const spanW = (level - 1) * step + starOuter * 2;
+    const pillW = spanW + 8;
+    const pillH = 11.5;
+
+    // row === 0(t.y=30)에서도 y >= 9.5로 클램프하여 상단 클리핑 원천 차단
+    const cx = Math.max(pillW * 0.5 + 4, Math.min(W - pillW * 0.5 - 4, t.x));
+    const cy = Math.max(pillH * 0.5 + 3.5, t.y - 20.5);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(8, 12, 22, 0.88)';
+    ctx.strokeStyle = awDef ? hexToRgba(awDef.color || '#fef08a', 0.88) : 'rgba(254, 240, 138, 0.78)';
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(cx - pillW * 0.5, cy - pillH * 0.5, pillW, pillH, 5.5);
+    } else {
+      ctx.rect(cx - pillW * 0.5, cy - pillH * 0.5, pillW, pillH);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    const startX = cx - ((level - 1) * step) * 0.5;
+    for (let s = 0; s < level; s++) {
+      const sx = startX + s * step;
+      drawMicroStar(sx, cy + 0.3, starOuter, starInner);
+      ctx.fillStyle = level >= 5 ? '#fef9c3' : '#fef08a';
+      ctx.fill();
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // Tier 3 신화 4종 전용 프로시저럴 2D 아트워크
-  function drawMythicArt(t, def, nowSec) {
+  function drawMythicArt(t, def, nowSec, awDef) {
     const x = t.x;
     const y = t.y;
     const id = def.id;
+
+    // 0) 분기 각성 완료 시 전용 외곽 성광 광배 선행 렌더
+    if (awDef) {
+      drawMythicAwakeningAura(t, def, awDef, nowSec);
+    }
 
     // 1) 공통 신화 광배
     const auraR = 27 + Math.sin(nowSec * 3.4 + t.id) * 1.6;
     const grad = ctx.createRadialGradient(x, y, 8, x, y, auraR + 7);
     grad.addColorStop(0, def.glow || 'rgba(254, 240, 138, 0.52)');
-    grad.addColorStop(0.6, hexToRgba(def.secondaryColor || def.color, 0.22));
+    grad.addColorStop(0.6, hexToRgba((awDef && awDef.color) || def.secondaryColor || def.color, 0.24));
     grad.addColorStop(1, 'rgba(10, 14, 22, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -1322,7 +1577,19 @@
 
   function drawTowers(state, uiState, theme, nowSec) {
     const selectedTower = state.selectedTowerId ? Engine.getTowerById(state, state.selectedTowerId) : null;
-    if (selectedTower) {
+    const movingTowerId = (uiState && uiState.movingTowerId !== null && state.phase === 'ready')
+      ? uiState.movingTowerId
+      : null;
+    const hideSelectedRangeForMove = Boolean(
+      selectedTower &&
+      movingTowerId === selectedTower.id &&
+      uiState &&
+      uiState.hoverCell &&
+      Engine.isCellInBounds(uiState.hoverCell.col, uiState.hoverCell.row) &&
+      (uiState.hoverCell.col !== selectedTower.col || uiState.hoverCell.row !== selectedTower.row) &&
+      Engine.canBuildAt(state, uiState.hoverCell.col, uiState.hoverCell.row)
+    );
+    if (selectedTower && !hideSelectedRangeForMove) {
       const stats = Engine.getTowerStats(selectedTower, state);
       const def = DATA.towers[selectedTower.typeId];
       drawRangeCircle(selectedTower.x, selectedTower.y, stats.range, def.color, theme);
@@ -1334,12 +1601,15 @@
       if (!def) continue;
       const isSelected = t.id === state.selectedTowerId;
       const isConsumeTarget = uiState && uiState.hoveredConsumeTowerId === t.id;
+      const isMovingSource = movingTowerId === t.id;
+      const awDef = def.tier === 3 ? getTowerAwakeningDef(t) : null;
+      const refineLv = def.tier === 3 ? (t.refineLevel || 0) : 0;
 
       ctx.save();
 
-      // 1) 등급별 배경 오라 & 고유 아트워크 (Tier 1 < Tier 2 < Tier 3)
+      // 1) 등급별 배경 오라 & 고유 아트워크 (Tier 1 < Tier 2 < Tier 3 < 각성 신화)
       if (def.tier === 3) {
-        drawMythicArt(t, def, nowSec);
+        drawMythicArt(t, def, nowSec, awDef);
       } else if (def.tier === 2) {
         // Tier 2 영웅: 이중 속성 발광 링 + 공전 쌍구슬
         ctx.strokeStyle = hexToRgba(def.secondaryColor || def.color, 0.72);
@@ -1371,8 +1641,25 @@
         drawTier1Ornament(def, t.x, t.y, 17);
       }
 
-      // 2) 선택 강조 링
-      if (isSelected) {
+      // 2) 선택 강조 링 (이동 중인 원본 타워는 청옥 점선 링으로 대체 강조)
+      if (isMovingSource) {
+        const movePulse = 0.72 + 0.28 * Math.sin(nowSec * 7.5);
+        const moveRingR = (def.tier === 3 ? 30.5 : 26.5) + Math.sin(nowSec * 6) * 1.6;
+        ctx.save();
+        ctx.translate(t.x, t.y);
+        ctx.rotate(nowSec * 1.4);
+        ctx.strokeStyle = 'rgba(45, 212, 191, ' + (0.65 + 0.35 * movePulse).toFixed(2) + ')';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([6, 4]);
+        ctx.shadowColor = '#2dd4bf';
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(0, 0, moveRingR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.shadowBlur = 0;
+        ctx.restore();
+      } else if (isSelected) {
         ctx.strokeStyle = '#f8fafc';
         ctx.lineWidth = 2.2;
         ctx.beginPath();
@@ -1382,12 +1669,15 @@
 
       // 3) 타워 본체 받침 & 도형
       const radius = def.tier === 3 ? 19.5 : (def.tier === 2 ? 18 : 16.5);
-      ctx.shadowColor = def.glow || def.color;
-      ctx.shadowBlur = def.tier === 3 ? 16 : (def.tier === 2 ? 10 : 5);
+      if (isMovingSource) {
+        ctx.globalAlpha = 0.82;
+      }
+      ctx.shadowColor = (awDef && awDef.color) || def.glow || def.color;
+      ctx.shadowBlur = def.tier === 3 ? (awDef ? 18 : 16) : (def.tier === 2 ? 10 : 5);
       traceShape(def.shape, t.x, t.y, radius);
       const bodyGrad = ctx.createRadialGradient(t.x, t.y - 4, 2, t.x, t.y, radius);
       if (def.tier === 3) {
-        bodyGrad.addColorStop(0, '#2a2740');
+        bodyGrad.addColorStop(0, awDef ? (awDef.route === 'B' ? '#1d2d45' : '#3a2232') : '#2a2740');
         bodyGrad.addColorStop(1, '#131726');
       } else if (def.tier === 2) {
         bodyGrad.addColorStop(0, '#1e273a');
@@ -1398,8 +1688,8 @@
       }
       ctx.fillStyle = bodyGrad;
       ctx.fill();
-      ctx.lineWidth = def.tier === 3 ? 2.8 : (def.tier === 2 ? 2.3 : 2);
-      ctx.strokeStyle = def.color;
+      ctx.lineWidth = def.tier === 3 ? (awDef ? 3.0 : 2.8) : (def.tier === 2 ? 2.3 : 2);
+      ctx.strokeStyle = (awDef && awDef.color) || def.color;
       ctx.stroke();
       ctx.shadowBlur = 0;
 
@@ -1422,15 +1712,57 @@
       ctx.strokeText(def.hanja, t.x, t.y + 0.5);
       ctx.fillStyle = def.tier === 3 ? '#fef08a' : def.color;
       ctx.fillText(def.hanja, t.x, t.y + 0.5);
+      ctx.globalAlpha = 1;
 
-      // Tier 3 상단 신화 별 마크
+      // Tier 3 상단 표식: 제련 ★1~★5 (최우선 · row===0 클램프) / 미제련 각성 성휘(✦) / 기본 신화 별(★)
       if (def.tier === 3) {
-        ctx.fillStyle = '#fef08a';
-        ctx.font = '800 10px sans-serif';
-        ctx.strokeStyle = 'rgba(8, 11, 18, 0.92)';
-        ctx.lineWidth = 2.5;
-        ctx.strokeText('★', t.x, t.y - 16);
-        ctx.fillText('★', t.x, t.y - 16);
+        if (refineLv > 0) {
+          drawMythicRefineStars(t, awDef);
+        } else if (awDef) {
+          const crestY = Math.max(9, t.y - 17.5);
+          ctx.save();
+          ctx.fillStyle = awDef.color || '#fef08a';
+          ctx.strokeStyle = 'rgba(8, 11, 18, 0.94)';
+          ctx.lineWidth = 2.6;
+          ctx.font = '800 11px ' + FONT_SANS;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const crestGlyph = awDef.route === 'B' ? '❖' : '✦';
+          ctx.strokeText(crestGlyph, t.x, crestY);
+          ctx.fillText(crestGlyph, t.x, crestY);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#fef08a';
+          ctx.font = '800 10px sans-serif';
+          ctx.strokeStyle = 'rgba(8, 11, 18, 0.92)';
+          ctx.lineWidth = 2.5;
+          ctx.strokeText('★', t.x, t.y - 16);
+          ctx.fillText('★', t.x, t.y - 16);
+        }
+      }
+
+      // 3-b) 진법 이전 원본 타워 배지 (자기 칸 호버 시 '제자리 취소', 그 외 '이동 중' · 경계 클램프)
+      if (isMovingSource) {
+        const isHoveringOwnCell = Boolean(
+          uiState && uiState.hoverCell &&
+          uiState.hoverCell.col === t.col &&
+          uiState.hoverCell.row === t.row
+        );
+        const moveTagY = t.row === 0 ? (t.y + 27) : (t.y - (refineLv > 0 ? 31 : 27));
+        drawClampedPillLabel(
+          isHoveringOwnCell ? '제자리 취소' : '이동 중',
+          t.x,
+          moveTagY,
+          isHoveringOwnCell ? '#fef08a' : '#99f6e4',
+          isHoveringOwnCell ? 'rgba(254, 240, 138, 0.85)' : 'rgba(45, 212, 191, 0.85)',
+          {
+            font: '800 9.5px ' + FONT_SANS,
+            padX: 6,
+            height: 15,
+            radius: 4,
+            bgColor: 'rgba(8, 18, 26, 0.94)'
+          }
+        );
       }
 
       // 4) [위압] 보스 오라 둔화 디버프 표시 (tower.debuffedByAura)
@@ -1445,7 +1777,10 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // 보라/붉은 압박 하향 표식 (하단 외곽 row=8 클리핑 방지)
+        // 보라/붉은 압박 하향 표식 (하단 외곽 row=8 클리핑 및 공명+제련 동시 겹침 방지)
+        const veinOnCell = Engine.getTowerVeinBonus ? Engine.getTowerVeinBonus(t, state) : null;
+        const shiftLeftForResonance = Boolean(refineLv > 0 && veinOnCell && veinOnCell.resonant);
+        const auraLabelX = shiftLeftForResonance ? (t.x - 15) : t.x;
         const auraLabelY = t.row === DATA.map.rows - 1 ? (t.y - radius - 9) : (t.y + radius + 9);
         ctx.fillStyle = '#e879f9';
         ctx.font = '800 10px ' + FONT_SANS;
@@ -1453,8 +1788,8 @@
         ctx.textBaseline = 'middle';
         ctx.strokeStyle = 'rgba(10, 12, 20, 0.9)';
         ctx.lineWidth = 2.5;
-        ctx.strokeText('▼위압', t.x, auraLabelY);
-        ctx.fillText('▼위압', t.x, auraLabelY);
+        ctx.strokeText('▼위압', auraLabelX, auraLabelY);
+        ctx.fillText('▼위압', auraLabelX, auraLabelY);
         ctx.restore();
       }
 
@@ -1587,6 +1922,152 @@
     ctx.stroke();
 
     ctx.fillStyle = valid ? def.color : '#f43f5e';
+    ctx.font = def.tier >= 2 ? '800 10.5px ' + FONT_SERIF : '800 13.5px ' + FONT_SERIF;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(def.hanja, center.x, center.y + 0.5);
+    ctx.restore();
+  }
+
+  /* ------------------------------------------------------------------------
+   * 5-b. 준비 단계 진법 이전 호버 프리뷰 (uiState.movingTowerId · 수맥 +60px SSOT · 외곽 클램프)
+   * ------------------------------------------------------------------------ */
+  function drawMoveHoverPreview(state, uiState, theme, nowSec) {
+    if (!uiState || uiState.movingTowerId === null || state.phase !== 'ready' || !uiState.hoverCell) return;
+    const movingTower = Engine.getTowerById(state, uiState.movingTowerId);
+    if (!movingTower) return;
+    const def = DATA.towers[movingTower.typeId];
+    if (!def) return;
+
+    const col = uiState.hoverCell.col;
+    const row = uiState.hoverCell.row;
+    if (!Engine.isCellInBounds(col, row)) return;
+
+    const cs = DATA.map.cellSize;
+    const center = Engine.cellToCenter(col, row);
+    const isOwnCell = col === movingTower.col && row === movingTower.row;
+    const canPlaceCell = !isOwnCell && Engine.canBuildAt(state, col, row);
+    const canAffordMove = Engine.canMoveTower ? Engine.canMoveTower(state, movingTower.id) : true;
+    const valid = canPlaceCell && canAffordMove;
+    const labelY = row === 0 ? (center.y + 25) : (center.y - 25);
+
+    ctx.save();
+
+    if (isOwnCell) {
+      // 자기 칸 호버: 비용 0 제자리 취소 타일 테두리 강조 (라벨은 drawTowers에서 최상단 렌더)
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.16)';
+      ctx.fillRect(col * cs + 2, row * cs + 2, cs - 4, cs - 4);
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(col * cs + 3, row * cs + 3, cs - 6, cs - 6);
+      ctx.setLineDash([]);
+      ctx.restore();
+      return;
+    }
+
+    // 타일 바탕 하이라이트 (청옥 유효 vs 붉은 불가)
+    ctx.fillStyle = valid ? 'rgba(45, 212, 191, 0.24)' : theme.hoverInvalid;
+    ctx.fillRect(col * cs + 2, row * cs + 2, cs - 4, cs - 4);
+    ctx.strokeStyle = valid ? 'rgba(94, 234, 212, 0.75)' : 'rgba(244, 63, 94, 0.62)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(col * cs + 2.5, row * cs + 2.5, cs - 5, cs - 5);
+
+    const vein = Engine.getSpiritVeinAt(state, col, row);
+    const veinResonant = Boolean(vein && Engine.isTowerResonantWithVein(def, vein));
+
+    if (valid) {
+      // 원본 → 대상 청옥 점선 이동 경로선
+      ctx.save();
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.78)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.lineDashOffset = -nowSec * 32;
+      ctx.beginPath();
+      ctx.moveTo(movingTower.x, movingTower.y);
+      ctx.lineTo(center.x, center.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 사거리 프리뷰 (수맥 +60px는 주속성 공명 시에만 적용 — drawShopHoverPreview 규칙 100% 일치)
+      let veinRangeBonus = 0;
+      if (vein && vein.element === 'water' && veinResonant) {
+        const wDef = DATA.spiritVeins.water;
+        veinRangeBonus = wDef.rangeFlat || 60;
+      }
+      const previewRange = Math.max(
+        DATA.config.minRange || 90,
+        Math.min(DATA.config.maxRange, Math.round(def.range + (state.globalMods.rangeFlat || 0) + veinRangeBonus))
+      );
+      drawRangeCircle(center.x, center.y, previewRange, def.color, theme);
+    }
+
+    // 영맥 호버 피드백 (빈 영맥 타일: 공명 시 발광 링 + 효과 / 비공명 시 감쇠 점선 + 주속성 안내)
+    if (vein && canPlaceCell) {
+      const vDef = DATA.spiritVeins[vein.element];
+      if (vDef) {
+        if (veinResonant) {
+          ctx.strokeStyle = vDef.color;
+          ctx.lineWidth = 2.6;
+          ctx.shadowColor = vDef.color;
+          ctx.shadowBlur = 9;
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, 26, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        } else {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, 25, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        const tagText = veinResonant
+          ? ('✦ ' + vDef.name + ' 공명!' + (vDef.shortDesc ? ' (' + vDef.shortDesc + ')' : ''))
+          : ('주속성 ' + vDef.hanja + ' 필요 (효과 없음)');
+        const tagColor = veinResonant ? vDef.color : '#94a3b8';
+        const tagBorder = veinResonant ? hexToRgba(vDef.color, 0.78) : 'rgba(148, 163, 184, 0.44)';
+
+        drawClampedPillLabel(tagText, center.x, labelY, tagColor, tagBorder, {
+          font: '800 10px ' + FONT_SANS,
+          padX: 7,
+          height: 17,
+          radius: 5,
+          bgColor: 'rgba(8, 12, 20, 0.92)'
+        });
+      }
+    } else if (!valid) {
+      drawClampedPillLabel('이전 불가', center.x, labelY, '#fda4af', 'rgba(244, 63, 94, 0.72)', {
+        font: '800 10px ' + FONT_SANS,
+        padX: 6,
+        height: 16,
+        radius: 5,
+        bgColor: 'rgba(18, 10, 16, 0.92)'
+      });
+    }
+
+    // 반투명 타워 실루엣 프리뷰
+    const previewR = def.tier === 3 ? 19.5 : (def.tier === 2 ? 18 : 16.5);
+    ctx.globalAlpha = valid ? 0.84 : 0.44;
+    traceShape(def.shape, center.x, center.y, previewR);
+    ctx.fillStyle = '#121824';
+    ctx.fill();
+    ctx.lineWidth = def.tier === 3 ? 2.5 : 2;
+    ctx.strokeStyle = valid ? def.color : '#f43f5e';
+    ctx.stroke();
+
+    if (valid && def.secondaryColor) {
+      traceShape(def.shape, center.x, center.y, previewR - 4);
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = def.secondaryColor;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = valid ? (def.tier === 3 ? '#fef08a' : def.color) : '#f43f5e';
     ctx.font = def.tier >= 2 ? '800 10.5px ' + FONT_SERIF : '800 13.5px ' + FONT_SERIF;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -2245,6 +2726,45 @@
         ctx.fillText('▼', e.x - e.radius - 6, e.y + 1);
       }
 
+      // [팔문금쇄] 취약 디버프 표식 (자홍/진홍 점선 링 + 갈라진 마름모 표식)
+      if (e.statuses && e.statuses.vulnerable && e.statuses.vulnerable.remaining > 0) {
+        const vPulse = 0.62 + 0.38 * Math.sin(nowSec * 7.5 + e.id);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(236, 72, 153, ' + (0.48 + 0.36 * vPulse).toFixed(2) + ')';
+        ctx.lineWidth = 1.65;
+        ctx.setLineDash([3, 4]);
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.radius + 5.2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 우하단 균열 마름모 마크
+        const dx = e.x + e.radius * 0.72;
+        const dy = e.y + e.radius * 0.58;
+        const dr = 4.2;
+        ctx.fillStyle = '#ec4899';
+        ctx.strokeStyle = '#fbcfe8';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(dx, dy - dr);
+        ctx.lineTo(dx + dr * 0.85, dy);
+        ctx.lineTo(dx, dy + dr);
+        ctx.lineTo(dx - dr * 0.85, dy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 내부 균열선
+        ctx.strokeStyle = '#1f0716';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(dx - 1.6, dy - 2.1);
+        ctx.lineTo(dx + 0.7, dy);
+        ctx.lineTo(dx - 0.8, dy + 2.1);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       if (e.regenPerSec > 0 && e.hp < e.maxHp) {
         const p = 0.55 + 0.45 * Math.sin(nowSec * 6 + e.id);
         ctx.fillStyle = e.statuses.poison ? 'rgba(148, 163, 184, 0.75)' : 'rgba(74, 222, 128, ' + p.toFixed(2) + ')';
@@ -2659,6 +3179,104 @@
         ctx.arc(fx.x, fx.y, r * 0.65, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+      } else if (fx.kind === 'awakenBurst') {
+        // 신화 2택1 분기 각성: 금옥 수묵 성광 충격파 + 회전 팔방 광선
+        const r = Math.max(12, fx.maxRadius * (0.16 + 0.84 * easeOut));
+        ctx.translate(fx.x, fx.y);
+
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 3.8 * alpha + 1.2;
+        ctx.shadowColor = fx.color;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // 내곽 청옥·금 점선 진법 링
+        ctx.save();
+        ctx.rotate(fx.angleOffset - t * 1.1);
+        ctx.globalAlpha = alpha * 0.76;
+        ctx.strokeStyle = fx.accent;
+        ctx.lineWidth = 2.2 * alpha + 0.7;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // 8방 성광 방사선 + 다이아몬드 섬광
+        ctx.globalAlpha = alpha * 0.68;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 1.6;
+        for (let k = 0; k < 8; k++) {
+          const a = fx.angleOffset + (Math.PI * 0.25) * k;
+          const inner = r * (k % 2 === 0 ? 0.62 : 0.78);
+          const outer = r * (k % 2 === 0 ? 1.15 : 1.02);
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+          ctx.lineTo(Math.cos(a) * outer, Math.sin(a) * outer);
+          ctx.stroke();
+        }
+      } else if (fx.kind === 'refineBurst') {
+        // 무한 신화 제련(★1~★5): 찬란한 성광 금빛 확산 링 + 5방 별빛 섬광
+        const r = Math.max(10, fx.maxRadius * (0.2 + 0.8 * easeOut));
+        ctx.translate(fx.x, fx.y);
+
+        ctx.globalAlpha = alpha * 0.88;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 3.2 * alpha + 1.0;
+        ctx.shadowColor = fx.color;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        ctx.globalAlpha = alpha * 0.62;
+        ctx.strokeStyle = fx.accent;
+        ctx.lineWidth = 1.8 * alpha + 0.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.64, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 5방 공전 성광 미세별
+        ctx.globalAlpha = alpha * 0.92;
+        ctx.fillStyle = '#fef9c3';
+        for (let k = 0; k < 5; k++) {
+          const a = fx.angleOffset + (Math.PI * 2 * k) / 5 + t * 0.9;
+          drawMicroStar(Math.cos(a) * r * 0.88, Math.sin(a) * r * 0.88, 4.4 * alpha + 1.2, 2.0 * alpha + 0.6);
+          ctx.fill();
+        }
+      } else if (fx.kind === 'moveRipple') {
+        // 준비 단계 진법 이전: 청옥 순간이동 이중 파문 링 (무셰이크)
+        const r = Math.max(8, fx.maxRadius * (0.26 + 0.74 * easeOut));
+        ctx.globalAlpha = alpha * 0.86;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 2.6 * alpha + 0.8;
+        ctx.shadowColor = fx.color;
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        ctx.globalAlpha = alpha * 0.58;
+        ctx.strokeStyle = fx.accent;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, r * 0.64, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.globalAlpha = alpha * 0.2;
+        ctx.fillStyle = fx.color;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, r * 0.45, 0, Math.PI * 2);
+        ctx.fill();
       } else if (fx.kind === 'placeRipple') {
         // 진법 배치 / 융합: 은은한 청옥·금빛 파문 링 (0.18s)
         const r = Math.max(8, fx.maxRadius * (0.35 + 0.65 * easeOut));
@@ -2736,6 +3354,7 @@
     drawSpiritVeins(state, nowSec);
     drawHazards(state, nowSec);
     drawShopHoverPreview(state, uiState, theme);
+    drawMoveHoverPreview(state, uiState, theme, nowSec);
     drawTowers(state, uiState, theme, nowSec);
     drawBossAuraRings(state, nowSec);
     drawEnemies(state, nowSec);
