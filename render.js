@@ -1,9 +1,9 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.4 — 수묵 선협 캔버스 렌더러 (window.GameRender)
+ * 선협 오행 진법 디펜스 v0.4.1 — 수묵 선협 캔버스 렌더러 (window.GameRender)
  * --------------------------------------------------------------------------
  * - state 절대 수정 금지 (100% 읽기 전용)
  * - 오프스크린 캔버스 캐싱(mapId/DPR 키): 수묵 산수 배경 · 한지 결 · 돌길 경로 60fps 보장
- * - 동적 맵(구곡 계곡 / 태극 회오리 중앙 수련처 태극진 핵) + 오행 영맥 3칸 & 2배 공명 연출
+ * - 동적 맵(구곡 계곡 / 태극 회오리 중앙 수련처 태극진 핵) + 외곽 오행 영맥 주속성 공명/비공명 연출
  * - Tier 1 오행 문양 · Tier 2 이중 합진 · Tier 3 신화 4종 전용 프로시저럴 2D 아트
  * - 요수 11종 고유 실루엣 + 보스 칭호 5종([철갑][분열][위압][질풍][재생]) 직관적 시각 피드백
  * ========================================================================== */
@@ -560,8 +560,47 @@
     ctx.restore();
   }
 
+  // 캔버스 경계 안전 클램프 배지/라벨 (row=0, row=8, col=14 등 외곽 영맥 클리핑 원천 차단)
+  function drawClampedPillLabel(text, x, y, textColor, borderColor, opts) {
+    const W = DATA.map.width;
+    const H = DATA.map.height;
+    const font = (opts && opts.font) || ('800 10px ' + FONT_SANS);
+    const padX = (opts && opts.padX) != null ? opts.padX : 7;
+    const pillH = (opts && opts.height) != null ? opts.height : 16;
+    const radius = (opts && opts.radius) != null ? opts.radius : 5;
+    const marginX = 5;
+    const marginY = 4;
+
+    ctx.save();
+    ctx.font = font;
+    const tw = ctx.measureText(text).width;
+    const pillW = tw + padX * 2;
+    const cx = Math.max(pillW * 0.5 + marginX, Math.min(W - pillW * 0.5 - marginX, x));
+    const cy = Math.max(pillH * 0.5 + marginY, Math.min(H - pillH * 0.5 - marginY, y));
+    const rx = cx - pillW * 0.5;
+    const ry = cy - pillH * 0.5;
+
+    ctx.fillStyle = (opts && opts.bgColor) || 'rgba(8, 12, 20, 0.9)';
+    ctx.strokeStyle = borderColor || 'rgba(148, 163, 184, 0.45)';
+    ctx.lineWidth = (opts && opts.borderWidth) || 1.1;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(rx, ry, pillW, pillH, radius);
+    } else {
+      ctx.rect(rx, ry, pillW, pillH);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = textColor || '#e2e8f0';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, cx, cy + 0.5);
+    ctx.restore();
+  }
+
   /* ------------------------------------------------------------------------
-   * 2. 오행 영맥(명당) 3칸 + 2배 공명 발광 연출
+   * 2. 오행 영맥(명당) 3칸 — 빈 영맥 / 비공명(감쇠 점선) / 주속성 공명(✦공명 이중 링)
    * ------------------------------------------------------------------------ */
   function drawSpiritVeins(state, nowSec) {
     const veins = state.spiritVeins;
@@ -576,6 +615,7 @@
       const occTower = Engine.getTowerAtCell(state, v.col, v.row);
       const bonus = occTower ? Engine.getTowerVeinBonus(occTower, state) : null;
       const isResonant = Boolean(bonus && bonus.resonant);
+      const isInactive = Boolean(bonus && !bonus.resonant);
       const isOccupied = Boolean(occTower);
 
       const breathe = 0.78 + 0.22 * Math.sin(nowSec * (isResonant ? 4.2 : 2.3) + i * 2.1);
@@ -587,102 +627,139 @@
 
       ctx.save();
 
-      // 타일 바닥 은은한 오행 기운 발광
-      const radR = isResonant ? 34 : 28;
-      const grad = ctx.createRadialGradient(cx, cy, 3, cx, cy, radR);
-      grad.addColorStop(0, hexToRgba(color, (isResonant ? 0.36 : 0.2) * breathe));
-      grad.addColorStop(0.65, hexToRgba(color, (isResonant ? 0.16 : 0.08) * breathe));
-      grad.addColorStop(1, hexToRgba(color, 0));
-      ctx.fillStyle = grad;
-      ctx.fillRect(x0 + 1, y0 + 1, cs - 2, cs - 2);
+      if (isInactive) {
+        // 비공명 타워 점유 중: "효과 없음(0%)"을 차분하게 전달하는 감쇠 점선 링
+        const dimGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 26);
+        dimGrad.addColorStop(0, 'rgba(148, 163, 184, 0.08)');
+        dimGrad.addColorStop(0.65, hexToRgba(color, 0.04));
+        dimGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = dimGrad;
+        ctx.fillRect(x0 + 1, y0 + 1, cs - 2, cs - 2);
 
-      // 타일 네 모서리 선협 진법 꺾쇠
-      const bLen = 8;
-      const pad = 4;
-      ctx.strokeStyle = hexToRgba(color, isResonant ? 0.92 : (isOccupied ? 0.52 : 0.48 * breathe));
-      ctx.lineWidth = isResonant ? 2 : 1.3;
-      ctx.beginPath();
-      // 좌상
-      ctx.moveTo(x0 + pad, y0 + pad + bLen);
-      ctx.lineTo(x0 + pad, y0 + pad);
-      ctx.lineTo(x0 + pad + bLen, y0 + pad);
-      // 우상
-      ctx.moveTo(x0 + cs - pad - bLen, y0 + pad);
-      ctx.lineTo(x0 + cs - pad, y0 + pad);
-      ctx.lineTo(x0 + cs - pad, y0 + pad + bLen);
-      // 우하
-      ctx.moveTo(x0 + cs - pad, y0 + cs - pad - bLen);
-      ctx.lineTo(x0 + cs - pad, y0 + cs - pad);
-      ctx.lineTo(x0 + cs - pad - bLen, y0 + cs - pad);
-      // 좌하
-      ctx.moveTo(x0 + pad + bLen, y0 + cs - pad);
-      ctx.lineTo(x0 + pad, y0 + cs - pad);
-      ctx.lineTo(x0 + pad, y0 + cs - pad - bLen);
-      ctx.stroke();
-
-      // 내부 바닥 영맥 룬 원
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(nowSec * (isResonant ? 0.95 : 0.32) * (i % 2 === 0 ? 1 : -1));
-      ctx.strokeStyle = hexToRgba(color, isResonant ? 0.88 : (isOccupied ? 0.44 : 0.55 * breathe));
-      ctx.lineWidth = isResonant ? 2.1 : 1.3;
-      ctx.setLineDash(isResonant ? [7, 4] : [5, 5]);
-      ctx.beginPath();
-      ctx.arc(0, 0, isResonant ? 26.5 : 21, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-
-      if (isResonant) {
-        // 공명(2배) 상태: 찬란한 이중 링 + 공전하는 영기 입자 3기
-        ctx.strokeStyle = hexToRgba(color, 0.95);
-        ctx.lineWidth = 1.6;
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 10;
+        // 흐릿한 모서리 꺾쇠
+        const bLen = 7;
+        const pad = 4;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.26)';
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.arc(cx, cy, 23.5, 0, Math.PI * 2);
+        ctx.moveTo(x0 + pad, y0 + pad + bLen);
+        ctx.lineTo(x0 + pad, y0 + pad);
+        ctx.lineTo(x0 + pad + bLen, y0 + pad);
+        ctx.moveTo(x0 + cs - pad - bLen, y0 + pad);
+        ctx.lineTo(x0 + cs - pad, y0 + pad);
+        ctx.lineTo(x0 + cs - pad, y0 + pad + bLen);
+        ctx.moveTo(x0 + cs - pad, y0 + cs - pad - bLen);
+        ctx.lineTo(x0 + cs - pad, y0 + cs - pad);
+        ctx.lineTo(x0 + cs - pad - bLen, y0 + cs - pad);
+        ctx.moveTo(x0 + pad + bLen, y0 + cs - pad);
+        ctx.lineTo(x0 + pad, y0 + cs - pad);
+        ctx.lineTo(x0 + pad, y0 + cs - pad - bLen);
         ctx.stroke();
-        ctx.shadowBlur = 0;
 
-        for (let m = 0; m < 3; m++) {
-          const a = nowSec * 2.4 + (Math.PI * 2 * m) / 3;
-          const mx = cx + Math.cos(a) * 26.5;
-          const my = cy + Math.sin(a) * 26.5;
-          ctx.fillStyle = '#ffffff';
-          ctx.shadowColor = color;
-          ctx.shadowBlur = 8;
-          ctx.beginPath();
-          ctx.arc(mx, my, 2.3, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.shadowBlur = 0;
+        // 비활성 감쇠 점선 링 (정지 · 무광)
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
 
-        // 우하단 간결한 ×2 공명 표식
-        ctx.fillStyle = color;
-        ctx.font = '800 9.5px ' + FONT_SANS;
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'bottom';
-        ctx.strokeStyle = 'rgba(8, 12, 20, 0.9)';
-        ctx.lineWidth = 2.5;
-        ctx.strokeText('×2', x0 + cs - 5, y0 + cs - 4);
-        ctx.fillText('×2', x0 + cs - 5, y0 + cs - 4);
-      } else if (!isOccupied) {
-        // 빈 영맥 타일: 중앙 한자 문양(金木水火土) + 은은한 호흡
-        ctx.fillStyle = hexToRgba(color, 0.78 * breathe);
-        ctx.font = '700 18px ' + FONT_SERIF;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 8;
-        ctx.fillText(vDef.hanja, cx, cy + 1);
-        ctx.shadowBlur = 0;
-      } else {
-        // 비공명 타워 점유 중: 좌상단 작은 한자로 영맥 속성 식별 유지
-        ctx.fillStyle = hexToRgba(color, 0.8);
+        // 좌상단 작은 감쇠 한자로 아래 영맥 속성만 식별 유지
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.62)';
         ctx.font = '700 9.5px ' + FONT_SERIF;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
         ctx.fillText(vDef.hanja, x0 + 5, y0 + 4);
+      } else {
+        // 빈 영맥 또는 주속성 공명 영맥
+        const radR = isResonant ? 34 : 28;
+        const grad = ctx.createRadialGradient(cx, cy, 3, cx, cy, radR);
+        grad.addColorStop(0, hexToRgba(color, (isResonant ? 0.38 : 0.2) * breathe));
+        grad.addColorStop(0.65, hexToRgba(color, (isResonant ? 0.17 : 0.08) * breathe));
+        grad.addColorStop(1, hexToRgba(color, 0));
+        ctx.fillStyle = grad;
+        ctx.fillRect(x0 + 1, y0 + 1, cs - 2, cs - 2);
+
+        // 타일 네 모서리 선협 진법 꺾쇠
+        const bLen = 8;
+        const pad = 4;
+        ctx.strokeStyle = hexToRgba(color, isResonant ? 0.94 : 0.48 * breathe);
+        ctx.lineWidth = isResonant ? 2 : 1.3;
+        ctx.beginPath();
+        ctx.moveTo(x0 + pad, y0 + pad + bLen);
+        ctx.lineTo(x0 + pad, y0 + pad);
+        ctx.lineTo(x0 + pad + bLen, y0 + pad);
+        ctx.moveTo(x0 + cs - pad - bLen, y0 + pad);
+        ctx.lineTo(x0 + cs - pad, y0 + pad);
+        ctx.lineTo(x0 + cs - pad, y0 + pad + bLen);
+        ctx.moveTo(x0 + cs - pad, y0 + cs - pad - bLen);
+        ctx.lineTo(x0 + cs - pad, y0 + cs - pad);
+        ctx.lineTo(x0 + cs - pad - bLen, y0 + cs - pad);
+        ctx.moveTo(x0 + pad + bLen, y0 + cs - pad);
+        ctx.lineTo(x0 + pad, y0 + cs - pad);
+        ctx.lineTo(x0 + pad, y0 + cs - pad - bLen);
+        ctx.stroke();
+
+        // 내부 바닥 영맥 룬 원
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(nowSec * (isResonant ? 0.95 : 0.32) * (i % 2 === 0 ? 1 : -1));
+        ctx.strokeStyle = hexToRgba(color, isResonant ? 0.9 : 0.55 * breathe);
+        ctx.lineWidth = isResonant ? 2.1 : 1.3;
+        ctx.setLineDash(isResonant ? [7, 4] : [5, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, isResonant ? 26.5 : 21, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        if (isResonant) {
+          // 주속성 공명 활성: 찬란한 이중 링 + 공전하는 영기 입자 3기 + ✦공명 배지
+          ctx.strokeStyle = hexToRgba(color, 0.96);
+          ctx.lineWidth = 1.7;
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 23.5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          for (let m = 0; m < 3; m++) {
+            const a = nowSec * 2.4 + (Math.PI * 2 * m) / 3;
+            const mx = cx + Math.cos(a) * 26.5;
+            const my = cy + Math.sin(a) * 26.5;
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = color;
+            ctx.shadowBlur = 8;
+            ctx.beginPath();
+            ctx.arc(mx, my, 2.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.shadowBlur = 0;
+
+          // ✦공명 표식 (위압 오라 겹침 방지 + 캔버스 경계 안전 클램프)
+          const badgeY = (occTower && occTower.debuffedByAura)
+            ? (y0 + 9)
+            : (y0 + cs - 8);
+          drawClampedPillLabel('✦공명', x0 + cs - 20, badgeY, color, hexToRgba(color, 0.72), {
+            font: '800 9px ' + FONT_SANS,
+            padX: 4,
+            height: 13,
+            radius: 4,
+            bgColor: 'rgba(8, 12, 20, 0.88)'
+          });
+        } else if (!isOccupied) {
+          // 빈 영맥 타일: 중앙 한자 문양(金木水火土) + 은은한 호흡
+          ctx.fillStyle = hexToRgba(color, 0.78 * breathe);
+          ctx.font = '700 18px ' + FONT_SERIF;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 8;
+          ctx.fillText(vDef.hanja, cx, cy + 1);
+          ctx.shadowBlur = 0;
+        }
       }
 
       ctx.restore();
@@ -1120,15 +1197,16 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // 보라/붉은 압박 하향 표식
+        // 보라/붉은 압박 하향 표식 (하단 외곽 row=8 클리핑 방지)
+        const auraLabelY = t.row === DATA.map.rows - 1 ? (t.y - radius - 9) : (t.y + radius + 9);
         ctx.fillStyle = '#e879f9';
         ctx.font = '800 10px ' + FONT_SANS;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.strokeStyle = 'rgba(10, 12, 20, 0.9)';
         ctx.lineWidth = 2.5;
-        ctx.strokeText('▼위압', t.x, t.y + radius + 9);
-        ctx.fillText('▼위압', t.x, t.y + radius + 9);
+        ctx.strokeText('▼위압', t.x, auraLabelY);
+        ctx.fillText('▼위압', t.x, auraLabelY);
         ctx.restore();
       }
 
@@ -1143,14 +1221,15 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
+        const consumeLabelY = t.row === 0 ? (t.y + 29) : (t.y - 29);
         ctx.fillStyle = '#38bdf8';
         ctx.font = '800 10px ' + FONT_SANS;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.strokeStyle = 'rgba(8, 12, 20, 0.9)';
         ctx.lineWidth = 2.6;
-        ctx.strokeText('흡수 재료', t.x, t.y - 29);
-        ctx.fillText('흡수 재료', t.x, t.y - 29);
+        ctx.strokeText('흡수 재료', t.x, consumeLabelY);
+        ctx.fillText('흡수 재료', t.x, consumeLabelY);
 
         if (selectedTower && selectedTower.id !== t.id) {
           ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
@@ -1170,7 +1249,7 @@
   }
 
   /* ------------------------------------------------------------------------
-   * 5. 상점 선택 시 배치 호버 프리뷰 (동적 맵 · 경지 배치 상한 · 영맥 공명 예고)
+   * 5. 상점 선택 시 배치 호버 프리뷰 (주속성 영맥 SSOT · 수맥 사거리 조건부 · 외곽 클램프)
    * ------------------------------------------------------------------------ */
   function drawShopHoverPreview(state, uiState, theme) {
     if (state.selectedShopSlot === null || !uiState || !uiState.hoverCell) return;
@@ -1187,10 +1266,11 @@
 
     const maxTowers = Engine.getMaxTowers(state);
     const atCap = maxTowers !== null && state.towers.length >= maxTowers;
-    const valid = !atCap && Engine.canBuildAt(state, col, row) && state.gold >= slot.cost;
+    const canPlaceCell = Engine.canBuildAt(state, col, row);
+    const valid = !atCap && canPlaceCell && state.gold >= slot.cost;
     const center = Engine.cellToCenter(col, row);
     const vein = Engine.getSpiritVeinAt(state, col, row);
-    const veinResonant = Boolean(vein && def.elements && def.elements.indexOf(vein.element) !== -1);
+    const veinResonant = Boolean(vein && Engine.isTowerResonantWithVein(def, vein));
 
     ctx.save();
     ctx.fillStyle = valid ? theme.hoverValid : theme.hoverInvalid;
@@ -1198,33 +1278,55 @@
 
     if (valid) {
       let veinRangeBonus = 0;
-      if (vein && vein.element === 'water') {
+      if (vein && vein.element === 'water' && veinResonant) {
         const wDef = DATA.spiritVeins.water;
-        veinRangeBonus = wDef.rangeFlat * (veinResonant ? (wDef.resonanceMult || 2) : 1);
+        veinRangeBonus = wDef.rangeFlat || 60;
       }
       const previewRange = Math.max(
         DATA.config.minRange || 90,
         Math.min(DATA.config.maxRange, def.range + (state.globalMods.rangeFlat || 0) + veinRangeBonus)
       );
       drawRangeCircle(center.x, center.y, previewRange, def.color, theme);
+    }
 
-      if (vein) {
-        const vDef = DATA.spiritVeins[vein.element];
-        ctx.strokeStyle = vDef.color;
-        ctx.lineWidth = veinResonant ? 2.6 : 1.5;
-        ctx.beginPath();
-        ctx.arc(center.x, center.y, 26, 0, Math.PI * 2);
-        ctx.stroke();
+    // 영맥 호버 피드백 (빈 영맥 타일: 공명 시 발광 링 + 효과 요약 / 비공명 시 감쇠 점선 + 주속성 안내)
+    if (vein && canPlaceCell) {
+      const vDef = DATA.spiritVeins[vein.element];
+      if (vDef) {
+        if (veinResonant) {
+          ctx.strokeStyle = vDef.color;
+          ctx.lineWidth = 2.6;
+          ctx.shadowColor = vDef.color;
+          ctx.shadowBlur = 9;
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, 26, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        } else {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, 25, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
 
-        ctx.font = '800 10px ' + FONT_SANS;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        const tagText = veinResonant ? '✦ 2배 공명!' : vDef.name;
-        ctx.strokeStyle = 'rgba(8, 12, 20, 0.92)';
-        ctx.lineWidth = 2.6;
-        ctx.strokeText(tagText, center.x, center.y - 25);
-        ctx.fillStyle = vDef.color;
-        ctx.fillText(tagText, center.x, center.y - 25);
+        // 외곽 클리핑 방지: row === 0은 하단(center.y + 25), row === 8 등 일반은 상단(center.y - 25) + 좌우 클램프
+        const labelY = row === 0 ? (center.y + 25) : (center.y - 25);
+        const tagText = veinResonant
+          ? ('✦ ' + vDef.name + ' 공명!' + (vDef.shortDesc ? ' (' + vDef.shortDesc + ')' : ''))
+          : ('주속성 ' + vDef.hanja + ' 필요 (효과 없음)');
+        const tagColor = veinResonant ? vDef.color : '#94a3b8';
+        const tagBorder = veinResonant ? hexToRgba(vDef.color, 0.78) : 'rgba(148, 163, 184, 0.44)';
+
+        drawClampedPillLabel(tagText, center.x, labelY, tagColor, tagBorder, {
+          font: '800 10px ' + FONT_SANS,
+          padX: 7,
+          height: 17,
+          radius: 5,
+          bgColor: 'rgba(8, 12, 20, 0.92)'
+        });
       }
     }
 
