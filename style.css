@@ -1,8 +1,8 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.4.1 — 수묵·청옥·금박 선협 UI 스타일시트
+ * 선협 오행 진법 디펜스 v0.4.2 — 수묵·청옥·금박 선협 UI 스타일시트
  * --------------------------------------------------------------------------
- * - PC(1280×860) 1화면 완결 수납 + 모바일(390×844) 가로 오버플로우 0건
- * - [맵 선택] · [천겁 재앙 배지] · 인라인 [보스 칭호 예고] · [보호막 게이지]
+ * - PC(1280×860) 1화면 완결 수납 (.hud-bar 1행 <= 46px) + 모바일(390×844) 가로 오버플로우 0건
+ * - [맵 선택] · [천겁 재앙 배지] · [효과음 음소거(#btn-audio)] · 인라인 [보스 칭호 예고]
  * - [경지 돌파(.realm-btn)] 금빛/봉인 상태 · [돌발 기연/심마] · [전투 결산 리포트]
  * ========================================================================== */
 
@@ -70,9 +70,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
-  padding: 6px 10px;
+  padding: 5.5px 9px;
   background: linear-gradient(180deg, rgba(22, 32, 48, 0.92), rgba(14, 21, 32, 0.96));
   border: 1px solid var(--border-gold);
   border-radius: var(--radius-md);
@@ -106,6 +106,7 @@ body {
 
 .brand-text {
   min-width: 0;
+  max-width: 225px;
 }
 
 .brand-text h1 {
@@ -130,15 +131,15 @@ body {
 .stats-group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3.5px;
   flex-wrap: wrap;
 }
 
 .stat-pill {
   display: inline-flex;
   align-items: baseline;
-  gap: 4px;
-  padding: 3.5px 6.5px;
+  gap: 3.5px;
+  padding: 3px 5.5px;
   background: rgba(11, 17, 26, 0.78);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -168,20 +169,24 @@ body {
 .controls-group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3.5px;
   flex-wrap: wrap;
+}
+
+.controls-group .btn {
+  padding: 5px 6.5px;
 }
 
 /* 천겁 재앙 배지 (0파~전투 상시 경고 칩) */
 .curse-badge {
   display: inline-flex;
   align-items: center;
-  padding: 3.5px 7px;
+  padding: 3.5px 6px;
   border-radius: 999px;
   background: linear-gradient(135deg, rgba(190, 18, 60, 0.28), rgba(127, 29, 29, 0.34));
   border: 1px solid rgba(251, 113, 133, 0.68);
   color: #fecdd3;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: -0.01em;
   box-shadow: 0 0 10px rgba(244, 63, 94, 0.2);
@@ -282,6 +287,44 @@ body {
   background: rgba(59, 130, 246, 0.25);
   border-color: #60a5fa;
   color: #dbeafe;
+}
+
+/* 효과음 음소거 토글 아이콘 버튼 (#btn-audio · 단축키 M) */
+.btn.btn-audio,
+.controls-group .btn-audio {
+  min-width: 32px;
+  padding: 5px 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-size: 12.5px;
+  background: rgba(218, 192, 128, 0.13);
+  border-color: rgba(218, 192, 128, 0.44);
+  color: var(--accent-gold);
+}
+
+.btn.btn-audio:hover:not(:disabled),
+.controls-group .btn-audio:hover:not(:disabled) {
+  background: rgba(218, 192, 128, 0.24);
+  border-color: rgba(254, 240, 138, 0.72);
+}
+
+.btn.btn-audio.is-muted,
+.controls-group .btn-audio.is-muted {
+  background: rgba(15, 23, 38, 0.72);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #64748b;
+  opacity: 0.74;
+  box-shadow: none;
+}
+
+.btn.btn-audio.is-muted:hover:not(:disabled),
+.controls-group .btn-audio.is-muted:hover:not(:disabled) {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(148, 163, 184, 0.5);
+  color: #94a3b8;
+  opacity: 0.9;
 }
 
 .btn-ghost {
@@ -1808,6 +1851,10 @@ body {
     width: 100%;
   }
 
+  .brand-text {
+    max-width: none;
+  }
+
   .brand-seal {
     width: 30px;
     height: 30px;
@@ -1851,6 +1898,12 @@ body {
     padding: 6.5px 6px;
     font-size: 11.5px;
     text-align: center;
+  }
+
+  .controls-group .btn-audio {
+    flex: 0 0 38px;
+    min-width: 38px;
+    padding: 6.5px 6px;
   }
 
   .curse-badge {

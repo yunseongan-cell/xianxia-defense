@@ -1,11 +1,12 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.4.1 — 수묵 선협 캔버스 렌더러 (window.GameRender)
+ * 선협 오행 진법 디펜스 v0.4.2 — 수묵 선협 캔버스 렌더러 (window.GameRender)
  * --------------------------------------------------------------------------
- * - state 절대 수정 금지 (100% 읽기 전용)
+ * - state 절대 수정 금지 (100% 읽기 전용 · 비결정론 난수 호출 0건)
  * - 오프스크린 캔버스 캐싱(mapId/DPR 키): 수묵 산수 배경 · 한지 결 · 돌길 경로 60fps 보장
  * - 동적 맵(구곡 계곡 / 태극 회오리 중앙 수련처 태극진 핵) + 외곽 오행 영맥 주속성 공명/비공명 연출
  * - Tier 1 오행 문양 · Tier 2 이중 합진 · Tier 3 신화 4종 전용 프로시저럴 2D 아트
  * - 요수 11종 고유 실루엣 + 보스 칭호 5종([철갑][분열][위압][질풍][재생]) 직관적 시각 피드백
+ * - v0.4.2 로컬 타격감(feelState): 결정론적 마이크로 셰이크 · 히트 플래시 · 화면 외곽 비네트
  * ========================================================================== */
 
 (function () {
@@ -25,6 +26,253 @@
 
   const FONT_SANS = '"Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif';
   const FONT_SERIF = '"Noto Serif KR", "Batang", "Songti SC", "Pretendard", serif';
+
+  // v0.4.2 로컬 타격감 상태 (state 절대 불변 · 전용 LCG · 프레임 독립 감쇠)
+  const FEEL_MAX_AMP = 7.0;
+  const FEEL_MAX_EFFECTS = 24;
+
+  const feelState = {
+    lastNowSec: 0,
+    shakeAmp: 0,
+    shakeTimer: 0,
+    shakeDuration: 0,
+    shakeSeed: 0x9e3779b9,
+    vignetteAlpha: 0,
+    vignetteTimer: 0,
+    vignetteDuration: 0,
+    vignetteColor: '#fef08a',
+    effects: []
+  };
+
+  function nextFeelRand() {
+    feelState.shakeSeed = (Math.imul(feelState.shakeSeed, 1664525) + 1013904223) >>> 0;
+    return feelState.shakeSeed / 4294967296;
+  }
+
+  function resetFeel() {
+    feelState.lastNowSec = 0;
+    feelState.shakeAmp = 0;
+    feelState.shakeTimer = 0;
+    feelState.shakeDuration = 0;
+    feelState.vignetteAlpha = 0;
+    feelState.vignetteTimer = 0;
+    feelState.vignetteDuration = 0;
+    feelState.vignetteColor = '#fef08a';
+    feelState.effects.length = 0;
+  }
+
+  function triggerShake(amp, duration) {
+    if (amp <= 0 || duration <= 0) return;
+    const clampedAmp = Math.min(FEEL_MAX_AMP, amp);
+    const curProgress = feelState.shakeDuration > 0
+      ? Math.max(0, Math.min(1, feelState.shakeTimer / feelState.shakeDuration))
+      : 0;
+    const curEffective = feelState.shakeAmp * curProgress;
+    if (clampedAmp >= curEffective) {
+      feelState.shakeAmp = clampedAmp;
+      feelState.shakeTimer = Math.max(feelState.shakeTimer, duration);
+      feelState.shakeDuration = Math.max(feelState.shakeTimer, duration);
+      nextFeelRand();
+    }
+  }
+
+  function triggerVignette(color, alpha, duration) {
+    if (alpha <= 0 || duration <= 0) return;
+    const clampedAlpha = Math.min(0.2, alpha);
+    const curProgress = feelState.vignetteDuration > 0
+      ? Math.max(0, Math.min(1, feelState.vignetteTimer / feelState.vignetteDuration))
+      : 0;
+    const curEffective = feelState.vignetteAlpha * curProgress;
+    if (clampedAlpha >= curEffective) {
+      feelState.vignetteColor = color || '#fef08a';
+      feelState.vignetteAlpha = clampedAlpha;
+      feelState.vignetteTimer = duration;
+      feelState.vignetteDuration = duration;
+    }
+  }
+
+  function pushFeelEffect(effect) {
+    while (feelState.effects.length >= FEEL_MAX_EFFECTS) {
+      feelState.effects.shift();
+    }
+    feelState.effects.push(effect);
+  }
+
+  function pushFeelEvents(events) {
+    if (!Array.isArray(events) || events.length === 0) return;
+    const W = DATA && DATA.map ? DATA.map.width : 960;
+    const H = DATA && DATA.map ? DATA.map.height : 540;
+
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      if (!ev || !ev.type) continue;
+      const type = ev.type;
+      const hasPos = typeof ev.x === 'number' && typeof ev.y === 'number' && (ev.x !== 0 || ev.y !== 0);
+      const fxX = hasPos ? ev.x : W * 0.5;
+      const fxY = hasPos ? ev.y : H * 0.5;
+      const color = ev.color || null;
+
+      // hit / kill: 멀미 방지를 위해 셰이크 절대 0px
+      if (type === 'hit' || type === 'kill') {
+        continue;
+      }
+
+      if (type === 'bossKill') {
+        triggerShake(6.5, 0.36);
+        triggerVignette('#fef08a', 0.2, 0.35);
+        pushFeelEffect({
+          kind: 'bossWave',
+          x: fxX,
+          y: fxY,
+          color: '#fef08a',
+          accent: '#f43f5e',
+          age: 0,
+          duration: 0.44,
+          maxRadius: 112,
+          angleOffset: nextFeelRand() * Math.PI * 2
+        });
+      } else if (type === 'mythicFuse') {
+        triggerShake(5.0, 0.28);
+        triggerVignette('#fef08a', 0.18, 0.30);
+        pushFeelEffect({
+          kind: 'inkBurst',
+          x: fxX,
+          y: fxY,
+          color: '#fef08a',
+          accent: '#2dd4bf',
+          age: 0,
+          duration: 0.38,
+          maxRadius: 96,
+          angleOffset: nextFeelRand() * Math.PI * 2
+        });
+      } else if (type === 'leak') {
+        triggerShake(4.5, 0.24);
+        triggerVignette('#f43f5e', 0.2, 0.25);
+        pushFeelEffect({
+          kind: 'leakPulse',
+          x: fxX,
+          y: fxY,
+          color: '#f43f5e',
+          accent: '#fda4af',
+          age: 0,
+          duration: 0.26,
+          maxRadius: 62,
+          angleOffset: 0
+        });
+      } else if (type === 'bossSpawn') {
+        triggerShake(4.0, 0.26);
+        triggerVignette('#f43f5e', 0.19, 0.35);
+        pushFeelEffect({
+          kind: 'bossWave',
+          x: fxX,
+          y: fxY,
+          color: '#f43f5e',
+          accent: '#fef08a',
+          age: 0,
+          duration: 0.42,
+          maxRadius: 98,
+          angleOffset: nextFeelRand() * Math.PI * 2
+        });
+      } else if (type === 'breakthrough') {
+        triggerShake(3.5, 0.22);
+        triggerVignette('#2dd4bf', 0.17, 0.30);
+        pushFeelEffect({
+          kind: 'inkBurst',
+          x: fxX,
+          y: fxY,
+          color: '#fef08a',
+          accent: '#2dd4bf',
+          age: 0,
+          duration: 0.40,
+          maxRadius: 108,
+          angleOffset: nextFeelRand() * Math.PI * 2
+        });
+      } else if (type === 'quake') {
+        triggerShake(2.2, 0.12);
+      } else if (type === 'crit') {
+        triggerShake(1.6, 0.09);
+        pushFeelEffect({
+          kind: 'critGlint',
+          x: fxX,
+          y: fxY,
+          color: '#fef08a',
+          accent: '#ffffff',
+          age: 0,
+          duration: 0.14,
+          maxRadius: 20,
+          angleOffset: nextFeelRand() * Math.PI * 0.5
+        });
+      } else if (type === 'lightning') {
+        triggerShake(1.6, 0.09);
+      } else if (type === 'build') {
+        pushFeelEffect({
+          kind: 'placeRipple',
+          x: fxX,
+          y: fxY,
+          color: color || '#2dd4bf',
+          accent: '#fef08a',
+          age: 0,
+          duration: 0.18,
+          maxRadius: 34,
+          angleOffset: 0
+        });
+      } else if (type === 'fuse') {
+        pushFeelEffect({
+          kind: 'placeRipple',
+          x: fxX,
+          y: fxY,
+          color: '#fef08a',
+          accent: color || '#2dd4bf',
+          age: 0,
+          duration: 0.18,
+          maxRadius: 42,
+          angleOffset: 0
+        });
+      }
+    }
+  }
+
+  function updateFeel(nowSec) {
+    const dt = Math.min(0.05, Math.max(0, feelState.lastNowSec > 0 ? nowSec - feelState.lastNowSec : 0));
+    feelState.lastNowSec = nowSec;
+
+    if (feelState.shakeTimer > 0) {
+      feelState.shakeTimer = Math.max(0, feelState.shakeTimer - dt);
+      if (feelState.shakeTimer <= 0) {
+        feelState.shakeAmp = 0;
+        feelState.shakeDuration = 0;
+      }
+    }
+
+    if (feelState.vignetteTimer > 0) {
+      feelState.vignetteTimer = Math.max(0, feelState.vignetteTimer - dt);
+      if (feelState.vignetteTimer <= 0) {
+        feelState.vignetteAlpha = 0;
+        feelState.vignetteDuration = 0;
+      }
+    }
+
+    for (let i = feelState.effects.length - 1; i >= 0; i--) {
+      const fx = feelState.effects[i];
+      fx.age += dt;
+      if (fx.age >= fx.duration) {
+        feelState.effects.splice(i, 1);
+      }
+    }
+  }
+
+  function getShakeOffset(nowSec) {
+    if (feelState.shakeTimer <= 0 || feelState.shakeDuration <= 0 || feelState.shakeAmp <= 0) {
+      return { x: 0, y: 0 };
+    }
+    const tNorm = Math.max(0, Math.min(1, feelState.shakeTimer / feelState.shakeDuration));
+    const mag = Math.min(FEEL_MAX_AMP, feelState.shakeAmp) * tNorm * tNorm;
+    if (mag < 0.05) return { x: 0, y: 0 };
+    const phase = (feelState.shakeSeed & 0xffff) * 0.001;
+    const sx = (Math.sin(nowSec * 68 + phase) * 0.68 + Math.cos(nowSec * 113 + phase * 1.7) * 0.32) * mag;
+    const sy = (Math.cos(nowSec * 74 + phase * 1.3) * 0.68 + Math.sin(nowSec * 127 + phase * 2.1) * 0.32) * mag;
+    return { x: sx, y: sy };
+  }
 
   function init(canvasEl) {
     canvas = canvasEl;
@@ -738,10 +986,10 @@
           }
           ctx.shadowBlur = 0;
 
-          // ✦공명 표식 (위압 오라 겹침 방지 + 캔버스 경계 안전 클램프)
+          // ✦공명 표식 (위압 오라 겹침 방지 · Tier 3 신화 하단 2~3px 여유 확보 · 경계 안전 클램프)
           const badgeY = (occTower && occTower.debuffedByAura)
             ? (y0 + 9)
-            : (y0 + cs - 8);
+            : (y0 + cs - 5);
           drawClampedPillLabel('✦공명', x0 + cs - 20, badgeY, color, hexToRgba(color, 0.72), {
             font: '800 9px ' + FONT_SANS,
             padX: 4,
@@ -2273,13 +2521,216 @@
   }
 
   /* ------------------------------------------------------------------------
-   * 메인 렌더 (시각 위계: 배경 < 영맥 < 장판 < 프리뷰 < 타워 < 위압오라 < 요수/보스 < 투사체 < VFX)
+   * 10. v0.4.2 타격감 로컬 히트-플래시 / 수묵 충격파 / 화면 외곽 비네트
+   * ------------------------------------------------------------------------ */
+  function drawFeelEffects() {
+    if (feelState.effects.length === 0) return;
+
+    for (let i = 0; i < feelState.effects.length; i++) {
+      const fx = feelState.effects[i];
+      const t = Math.max(0, Math.min(1, fx.age / fx.duration));
+      const alpha = 1 - t;
+      const easeOut = 1 - alpha * alpha;
+
+      ctx.save();
+      if (fx.kind === 'critGlint') {
+        // 치명타 금빛 십자 섬광 (0.14s)
+        const arm = fx.maxRadius * (0.45 + 0.55 * easeOut);
+        const thick = 2.4 * alpha + 0.5;
+        ctx.translate(fx.x, fx.y);
+        ctx.rotate(fx.angleOffset);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = thick;
+        ctx.lineCap = 'round';
+        ctx.shadowColor = fx.color;
+        ctx.shadowBlur = 8;
+
+        ctx.beginPath();
+        ctx.moveTo(-arm, 0);
+        ctx.lineTo(arm, 0);
+        ctx.moveTo(0, -arm);
+        ctx.lineTo(0, arm);
+        ctx.stroke();
+
+        // 대각 보조 섬광 + 백금 코어
+        const diag = arm * 0.52;
+        ctx.lineWidth = thick * 0.65;
+        ctx.beginPath();
+        ctx.moveTo(-diag, -diag);
+        ctx.lineTo(diag, diag);
+        ctx.moveTo(diag, -diag);
+        ctx.lineTo(-diag, diag);
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = fx.accent;
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.2 * alpha + 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (fx.kind === 'inkBurst') {
+        // 신화 융합 / 경지 돌파: 금옥(金玉) 수묵 확장 링 + 8방 영기 광선
+        const r = Math.max(10, fx.maxRadius * (0.18 + 0.82 * easeOut));
+        ctx.translate(fx.x, fx.y);
+
+        // 외곽 금빛 주링
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 3.4 * alpha + 1.1;
+        ctx.shadowColor = fx.color;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // 내곽 청옥 점선 진법 링
+        ctx.save();
+        ctx.rotate(fx.angleOffset + t * 0.8);
+        ctx.globalAlpha = alpha * 0.72;
+        ctx.strokeStyle = fx.accent;
+        ctx.lineWidth = 2.0 * alpha + 0.6;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // 8방 짧은 영기 발산선
+        ctx.globalAlpha = alpha * 0.55;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 1.4;
+        for (let k = 0; k < 8; k++) {
+          const a = fx.angleOffset + (Math.PI * 0.25) * k;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78);
+          ctx.lineTo(Math.cos(a) * (r * 1.08), Math.sin(a) * (r * 1.08));
+          ctx.stroke();
+        }
+      } else if (fx.kind === 'bossWave') {
+        // 보스 출현 / 보스 처치: 적금(赤金) 수묵 충격파 + 4방 붓질 호
+        const r = Math.max(12, fx.maxRadius * (0.16 + 0.84 * easeOut));
+        ctx.translate(fx.x, fx.y);
+
+        ctx.globalAlpha = alpha * 0.86;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 4.2 * alpha + 1.2;
+        ctx.shadowColor = fx.color;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // 대비 내곽 링
+        ctx.globalAlpha = alpha * 0.68;
+        ctx.strokeStyle = fx.accent;
+        ctx.lineWidth = 2.2 * alpha + 0.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.66, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 4방 수묵 붓질 외곽 호
+        ctx.globalAlpha = alpha * 0.6;
+        ctx.strokeStyle = fx.accent;
+        ctx.lineWidth = 2.6 * alpha + 0.6;
+        for (let k = 0; k < 4; k++) {
+          const startA = fx.angleOffset + (Math.PI * 0.5) * k + t * 0.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.12, startA, startA + 0.52);
+          ctx.stroke();
+        }
+      } else if (fx.kind === 'leakPulse') {
+        // 수련처 유출: 붉은 경계 충격 링
+        const r = Math.max(8, fx.maxRadius * (0.24 + 0.76 * easeOut));
+        ctx.globalAlpha = alpha * 0.82;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 3.2 * alpha + 1;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha * 0.55;
+        ctx.strokeStyle = fx.accent;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, r * 0.65, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (fx.kind === 'placeRipple') {
+        // 진법 배치 / 융합: 은은한 청옥·금빛 파문 링 (0.18s)
+        const r = Math.max(8, fx.maxRadius * (0.35 + 0.65 * easeOut));
+        ctx.globalAlpha = alpha * 0.78;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 2.4 * alpha + 0.8;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha * 0.22;
+        ctx.fillStyle = fx.accent;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, r * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawFeelVignette(W, H) {
+    if (feelState.vignetteTimer <= 0 || feelState.vignetteDuration <= 0 || feelState.vignetteAlpha <= 0) {
+      return;
+    }
+    const tNorm = Math.max(0, Math.min(1, feelState.vignetteTimer / feelState.vignetteDuration));
+    const effectiveAlpha = Math.min(0.2, feelState.vignetteAlpha * tNorm);
+    if (effectiveAlpha <= 0.004) return;
+
+    ctx.save();
+    const grad = ctx.createRadialGradient(
+      W * 0.5,
+      H * 0.5,
+      Math.min(W, H) * 0.28,
+      W * 0.5,
+      H * 0.5,
+      W * 0.66
+    );
+    grad.addColorStop(0, hexToRgba(feelState.vignetteColor, 0));
+    grad.addColorStop(0.68, hexToRgba(feelState.vignetteColor, effectiveAlpha * 0.35));
+    grad.addColorStop(1, hexToRgba(feelState.vignetteColor, effectiveAlpha));
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 캔버스 외곽 미세 발광 테두리 (셰이크 비적용 고정 좌표)
+    ctx.strokeStyle = hexToRgba(feelState.vignetteColor, effectiveAlpha * 0.9);
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(1.25, 1.25, W - 2.5, H - 2.5);
+    ctx.restore();
+  }
+
+  /* ------------------------------------------------------------------------
+   * 메인 렌더 (시각 위계: 배경 < 영맥 < 장판 < 프리뷰 < 타워 < 위압오라 < 요수/보스 < 투사체 < VFX < 타격감 < 비네트)
    * ------------------------------------------------------------------------ */
   function render(state, uiState) {
     if (!canvas || !ctx) return;
     syncCanvasDpr();
     const theme = getTheme();
     const nowSec = performance.now() * 0.001;
+    const W = DATA.map.width;
+    const H = DATA.map.height;
+
+    updateFeel(nowSec);
+    const shake = getShakeOffset(nowSec);
+
+    // 외곽 심(Seam) 노출 차단: translate 직전 캔버스 전체 배경 채움
+    ctx.fillStyle = '#080b12';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    if (shake.x !== 0 || shake.y !== 0) {
+      ctx.translate(shake.x, shake.y);
+    }
 
     drawBackgroundAndPortals(state, theme, nowSec);
     drawSpiritVeins(state, nowSec);
@@ -2290,6 +2741,12 @@
     drawEnemies(state, nowSec);
     drawProjectiles(state);
     drawVfxAndTexts(state);
+    drawFeelEffects();
+
+    ctx.restore();
+
+    // 화면 외곽 비네트 플래시는 흔들리지 않는 고정 캔버스 좌표에 렌더
+    drawFeelVignette(W, H);
   }
 
   window.GameRender = {
@@ -2297,6 +2754,8 @@
     syncCanvasDpr: syncCanvasDpr,
     clientToLogical: clientToLogical,
     logicalToCell: logicalToCell,
+    pushFeelEvents: pushFeelEvents,
+    resetFeel: resetFeel,
     render: render
   };
 })();
