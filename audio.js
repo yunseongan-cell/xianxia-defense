@@ -1,19 +1,27 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.4.2 — 절차적 동양풍 Web Audio 엔진 (window.GameAudio)
+ * 선협 오행 진법 디펜스 v0.5.0 — 절차적 동양풍 Web Audio 엔진 (window.GameAudio)
  * --------------------------------------------------------------------------
  * - 외부 오디오 파일 0건 · 로컬 file:// 즉시 실행 보장 (ES Module 미사용)
- * - 오음계(궁상각치우: C-D-E-G-A) 기반 절차적 합성 (귀 피로 0 설계)
- * - 전용 LCG 난수기 사용 (전역 RNG 간섭 0건 · 시뮬레이션 결정성 100% 보존)
- * - DynamicsCompressorNode -> MasterGain(0.32) -> destination 클리핑 방지
+ * - 오음계(궁상각치우: C-D-E-G-A) 기반 절차적 합성 20종 (v0.5 펀치업 + awaken/refine/move)
+ * - 3단 볼륨 모드: loud(0.64) -> soft(0.34) -> muted(0), localStorage(xianxia_td_audio_mode)
+ *   + 구버전 xianxia_td_muted === '1' 자동 마이그레이션 · M 음소거 시 직전 비음소거 모드 복원
+ * - 전용 LCG 난수기 사용 (전역 난수 호출 0건 · 시뮬레이션 결정성 100% 보존)
+ * - DynamicsCompressorNode(threshold -15, ratio 6) -> MasterGain -> destination
  * - MAX_VOICES = 8 (저우선순위 >= 6 선제 드롭), 이중 보이스 회수, 카테고리 쿨다운
- * - Autoplay unlock() & localStorage(xianxia_td_muted) 이중 안전 가드
  * ========================================================================== */
 
 (function (root) {
   'use strict';
 
-  const STORAGE_KEY = 'xianxia_td_muted';
-  const MASTER_GAIN = 0.32;
+  const STORAGE_MODE_KEY = 'xianxia_td_audio_mode';
+  const LEGACY_MUTE_KEY = 'xianxia_td_muted';
+  const MODE_GAINS = {
+    loud: 0.64,
+    soft: 0.34,
+    muted: 0
+  };
+  const MODE_CYCLE = ['loud', 'soft', 'muted'];
+
   const MAX_VOICES = 8;
   const LOW_PRIORITY_CAP = 6;
 
@@ -24,14 +32,15 @@
   };
 
   const COOLDOWNS_MS = {
-    hit: 80,
-    kill: 70,
-    crit: 95,
-    freeze: 110,
-    lightning: 110,
-    quake: 130,
-    leak: 160,
-    uiClick: 45
+    hit: 75,
+    kill: 65,
+    crit: 90,
+    freeze: 105,
+    lightning: 105,
+    quake: 125,
+    leak: 155,
+    move: 60,
+    uiClick: 40
   };
 
   // 오디오 전용 LCG PRNG (전역 RNG 미사용)
@@ -42,7 +51,7 @@
   }
 
   function jitter(freq) {
-    return freq * (0.95 + nextRand() * 0.1);
+    return freq * (0.96 + nextRand() * 0.08);
   }
 
   function getNowMs() {
@@ -52,28 +61,47 @@
     return Date.now();
   }
 
-  function loadMutedPref() {
+  function isValidMode(m) {
+    return m === 'loud' || m === 'soft' || m === 'muted';
+  }
+
+  function loadModePref() {
     try {
       if (typeof localStorage !== 'undefined' && localStorage) {
-        return localStorage.getItem(STORAGE_KEY) === '1';
+        const saved = localStorage.getItem(STORAGE_MODE_KEY);
+        if (isValidMode(saved)) {
+          return saved;
+        }
+        // 구버전 xianxia_td_muted === '1' 자동 마이그레이션
+        const legacy = localStorage.getItem(LEGACY_MUTE_KEY);
+        if (legacy === '1') {
+          try {
+            localStorage.setItem(STORAGE_MODE_KEY, 'muted');
+          } catch (e2) {
+            // 무시
+          }
+          return 'muted';
+        }
       }
     } catch (e) {
       // file:// 또는 프라이빗 모드 저장소 접근 차단 시 무음 예외 무시
     }
-    return false;
+    return 'loud';
   }
 
-  function saveMutedPref(val) {
+  function saveModePref(val) {
     try {
       if (typeof localStorage !== 'undefined' && localStorage) {
-        localStorage.setItem(STORAGE_KEY, val ? '1' : '0');
+        localStorage.setItem(STORAGE_MODE_KEY, val);
+        localStorage.setItem(LEGACY_MUTE_KEY, val === 'muted' ? '1' : '0');
       }
     } catch (e) {
       // 저장소 쓰기 차단 환경 무시
     }
   }
 
-  let muted = loadMutedPref();
+  let mode = loadModePref();
+  let lastUnmutedMode = mode === 'muted' ? 'loud' : mode;
   let ctx = null;
   let compressor = null;
   let masterGain = null;
@@ -81,10 +109,14 @@
   let activeVoices = 0;
   const lastPlayMs = {};
 
+  function getMasterGainValue() {
+    return MODE_GAINS[mode] !== undefined ? MODE_GAINS[mode] : MODE_GAINS.loud;
+  }
+
   function syncMasterGain() {
     if (!ctx || !masterGain || !masterGain.gain) return;
     try {
-      const target = muted ? 0 : MASTER_GAIN;
+      const target = getMasterGainValue();
       if (typeof masterGain.gain.setValueAtTime === 'function') {
         masterGain.gain.setValueAtTime(target, ctx.currentTime || 0);
       } else {
@@ -119,19 +151,19 @@
           try {
             const now = ctx.currentTime || 0;
             if (compressor.threshold && compressor.threshold.setValueAtTime) {
-              compressor.threshold.setValueAtTime(-16, now);
+              compressor.threshold.setValueAtTime(-15, now);
             }
             if (compressor.knee && compressor.knee.setValueAtTime) {
-              compressor.knee.setValueAtTime(18, now);
+              compressor.knee.setValueAtTime(16, now);
             }
             if (compressor.ratio && compressor.ratio.setValueAtTime) {
               compressor.ratio.setValueAtTime(6, now);
             }
             if (compressor.attack && compressor.attack.setValueAtTime) {
-              compressor.attack.setValueAtTime(0.004, now);
+              compressor.attack.setValueAtTime(0.003, now);
             }
             if (compressor.release && compressor.release.setValueAtTime) {
-              compressor.release.setValueAtTime(0.15, now);
+              compressor.release.setValueAtTime(0.14, now);
             }
           } catch (e) {
             // 기본 컴프레서 파라미터 유지
@@ -209,8 +241,8 @@
     const gain = ctx.createGain();
     const t0 = opts.start;
     const dur = opts.dur;
-    const attack = Math.min(opts.attack || 0.006, dur * 0.4);
-    const peak = Math.max(0.001, opts.gain || 0.1);
+    const attack = Math.min(opts.attack || 0.005, dur * 0.4);
+    const peak = Math.max(0.001, opts.gain || 0.14);
     const f0 = Math.max(20, opts.freq);
     const f1 = opts.freqEnd ? Math.max(20, opts.freqEnd) : f0;
 
@@ -240,8 +272,8 @@
     const gain = ctx.createGain();
     const t0 = opts.start;
     const dur = opts.dur;
-    const attack = Math.min(opts.attack || 0.005, dur * 0.35);
-    const peak = Math.max(0.001, opts.gain || 0.1);
+    const attack = Math.min(opts.attack || 0.004, dur * 0.35);
+    const peak = Math.max(0.001, opts.gain || 0.14);
 
     setParam(gain.gain, 0.0001, t0);
     linRamp(gain.gain, peak, t0 + attack);
@@ -267,356 +299,530 @@
   }
 
   /* ------------------------------------------------------------------------
-   * 17종 동양풍 절차적 사운드 팔레트 (궁상각치우 오음계 · 피로감 제로)
+   * 20종 동양풍 절차적 사운드 팔레트 (궁상각치우 오음계 · v0.5 펀치업)
    * ------------------------------------------------------------------------ */
   const SYNTHS = {
-    // 1. 일반 적중: 극저볼륨(0.06) 낮은 목탁/죽간 톡 (280~360Hz, 35ms)
+    // 1. 일반 적중: 또렷한 목탁/죽간 톡 + 미세 어택 배음 (0.14)
     hit: function (dest, now) {
-      const base = 280 + nextRand() * 80;
+      const base = 300 + nextRand() * 90;
+      scheduleTone(dest, {
+        type: 'sine',
+        freq: base * 2.05,
+        freqEnd: base * 1.4,
+        start: now,
+        dur: 0.022,
+        attack: 0.002,
+        gain: 0.06
+      });
       const node = scheduleTone(dest, {
         type: 'triangle',
         freq: base,
-        freqEnd: base * 0.78,
+        freqEnd: base * 0.72,
         start: now,
-        dur: 0.035,
+        dur: 0.044,
         attack: 0.003,
-        gain: 0.06
+        gain: 0.14
       });
-      return { duration: 0.05, lastNode: node };
+      return { duration: 0.06, lastNode: node };
     },
 
-    // 2. 일반 처치: 맑고 짧은 옥음 (587Hz -> 880Hz, 55ms, 0.08)
+    // 2. 일반 처치: 청명한 옥 파열 2음 (587Hz -> 988Hz + 1175Hz 배음)
     kill: function (dest, now) {
+      scheduleTone(dest, {
+        type: 'triangle',
+        freq: jitter(587.33),
+        freqEnd: jitter(987.77),
+        start: now,
+        dur: 0.068,
+        attack: 0.003,
+        gain: 0.16
+      });
       const node = scheduleTone(dest, {
         type: 'sine',
-        freq: jitter(587.33),
-        freqEnd: jitter(880),
-        start: now,
-        dur: 0.055,
-        attack: 0.004,
-        gain: 0.08
+        freq: jitter(1174.66),
+        freqEnd: jitter(1318.51),
+        start: now + 0.012,
+        dur: 0.06,
+        attack: 0.003,
+        gain: 0.11
       });
-      return { duration: 0.07, lastNode: node };
+      return { duration: 0.085, lastNode: node };
     },
 
-    // 3. 치명타: 날카로운 검명 2배음 (1046Hz triangle + 1568Hz sine, 110ms)
+    // 3. 치명타: 날카로운 검명 3배음 (존재감 2배 강화)
     crit: function (dest, now) {
       scheduleTone(dest, {
         type: 'triangle',
         freq: jitter(1046.5),
         freqEnd: jitter(1174.66),
         start: now,
-        dur: 0.11,
-        attack: 0.004,
-        gain: 0.13
+        dur: 0.125,
+        attack: 0.003,
+        gain: 0.24
       });
-      const last = scheduleTone(dest, {
+      scheduleTone(dest, {
         type: 'sine',
         freq: jitter(1567.98),
         freqEnd: jitter(1318.51),
-        start: now + 0.006,
-        dur: 0.11,
-        attack: 0.004,
-        gain: 0.085
+        start: now + 0.005,
+        dur: 0.12,
+        attack: 0.003,
+        gain: 0.17
       });
-      return { duration: 0.13, lastNode: last };
+      const last = scheduleTone(dest, {
+        type: 'sine',
+        freq: jitter(2093.0),
+        freqEnd: jitter(1760.0),
+        start: now + 0.01,
+        dur: 0.11,
+        attack: 0.003,
+        gain: 0.1
+      });
+      return { duration: 0.145, lastNode: last };
     },
 
-    // 4. 빙결/쇄빙: 맑은 빙정 2음 (1318Hz -> 1760Hz, 130ms)
+    // 4. 빙결/쇄빙: 맑은 빙정 2음 + 고역 반짝임
     freeze: function (dest, now) {
       scheduleTone(dest, {
         type: 'sine',
         freq: jitter(1318.51),
-        freqEnd: jitter(1396.91),
+        freqEnd: jitter(1479.98),
         start: now,
-        dur: 0.09,
-        attack: 0.004,
-        gain: 0.1
+        dur: 0.1,
+        attack: 0.003,
+        gain: 0.18
+      });
+      scheduleTone(dest, {
+        type: 'sine',
+        freq: jitter(2637.02),
+        freqEnd: jitter(2093.0),
+        start: now + 0.018,
+        dur: 0.085,
+        attack: 0.003,
+        gain: 0.09
       });
       const last = scheduleTone(dest, {
         type: 'triangle',
-        freq: jitter(1760),
+        freq: jitter(1760.0),
         freqEnd: jitter(1567.98),
-        start: now + 0.035,
-        dur: 0.095,
-        attack: 0.004,
-        gain: 0.09
+        start: now + 0.032,
+        dur: 0.11,
+        attack: 0.003,
+        gain: 0.16
       });
-      return { duration: 0.145, lastNode: last };
+      return { duration: 0.16, lastNode: last };
     },
 
-    // 5. 연쇄/오행 낙뢰: 짧은 밴드패스 노이즈 + 하강 스윕 (1200 -> 320Hz, 130ms)
+    // 5. 연쇄/오행 낙뢰: 강렬한 밴드패스 파열 노이즈 + 하강 뇌전 스윕
     lightning: function (dest, now) {
       scheduleNoise(dest, {
         start: now,
-        dur: 0.09,
+        dur: 0.1,
         attack: 0.003,
-        gain: 0.14,
+        gain: 0.22,
         filterType: 'bandpass',
-        filterFreq: jitter(1800),
-        q: 1.8
+        filterFreq: jitter(1900),
+        q: 1.7
       });
       const last = scheduleTone(dest, {
         type: 'sawtooth',
-        freq: jitter(1200),
-        freqEnd: jitter(320),
+        freq: jitter(1320),
+        freqEnd: jitter(310),
         start: now,
-        dur: 0.13,
-        attack: 0.004,
-        gain: 0.095
+        dur: 0.14,
+        attack: 0.003,
+        gain: 0.16
       });
-      return { duration: 0.145, lastNode: last };
+      return { duration: 0.155, lastNode: last };
     },
 
-    // 6. 토 지진: 저역 대북 타격 (115 -> 48Hz sine + 로우패스 노이즈, 180ms)
+    // 6. 토 지진: 묵직한 대북 저음 타격 + 지반 울림 노이즈
     quake: function (dest, now) {
       scheduleNoise(dest, {
         start: now,
-        dur: 0.14,
-        attack: 0.005,
-        gain: 0.12,
+        dur: 0.16,
+        attack: 0.004,
+        gain: 0.2,
         filterType: 'lowpass',
-        filterFreq: 260,
+        filterFreq: 280,
         q: 1.0
+      });
+      scheduleTone(dest, {
+        type: 'triangle',
+        freq: jitter(170),
+        freqEnd: 58,
+        start: now,
+        dur: 0.15,
+        attack: 0.004,
+        gain: 0.18
       });
       const last = scheduleTone(dest, {
         type: 'sine',
-        freq: jitter(115),
-        freqEnd: 48,
+        freq: jitter(120),
+        freqEnd: 44,
         start: now,
-        dur: 0.18,
-        attack: 0.005,
-        gain: 0.24
+        dur: 0.2,
+        attack: 0.004,
+        gain: 0.34
       });
-      return { duration: 0.195, lastNode: last };
+      return { duration: 0.22, lastNode: last };
     },
 
-    // 7. 보스 출현: 장중한 대북 2타 (95 -> 42Hz) + 동라 배음 (220Hz + 311Hz, 420ms)
+    // 7. 보스 출현: 장중한 대북 2타 + 동라 배음
     bossSpawn: function (dest, now) {
       scheduleTone(dest, {
         type: 'sine',
-        freq: jitter(95),
-        freqEnd: 42,
+        freq: jitter(98),
+        freqEnd: 40,
         start: now,
-        dur: 0.17,
-        attack: 0.006,
-        gain: 0.24
+        dur: 0.19,
+        attack: 0.005,
+        gain: 0.36
       });
       scheduleTone(dest, {
         type: 'sine',
         freq: jitter(92),
-        freqEnd: 40,
+        freqEnd: 38,
         start: now + 0.15,
-        dur: 0.2,
-        attack: 0.006,
-        gain: 0.26
+        dur: 0.23,
+        attack: 0.005,
+        gain: 0.38
       });
       scheduleTone(dest, {
         type: 'triangle',
         freq: jitter(220),
-        freqEnd: jitter(212),
+        freqEnd: jitter(210),
         start: now + 0.04,
-        dur: 0.4,
-        attack: 0.012,
-        gain: 0.12
+        dur: 0.44,
+        attack: 0.01,
+        gain: 0.2
       });
       const last = scheduleTone(dest, {
         type: 'sine',
         freq: jitter(311.13),
-        freqEnd: jitter(298),
+        freqEnd: jitter(296),
         start: now + 0.05,
-        dur: 0.42,
-        attack: 0.015,
-        gain: 0.1
+        dur: 0.46,
+        attack: 0.012,
+        gain: 0.16
       });
-      return { duration: 0.48, lastNode: last };
+      return { duration: 0.53, lastNode: last };
     },
 
-    // 8. 보스 처치: 웅장한 오음계 상승 화음 (C4-G4-C5-E5, 520ms)
+    // 8. 보스 처치: 저음 대북 타격 + 웅장한 오음계 상승 화음 (C4-G4-C5-E5-G5)
     bossKill: function (dest, now) {
-      const notes = [261.63, 392.0, 523.25, 659.25];
-      let last = null;
-      for (let i = 0; i < notes.length; i++) {
-        const start = now + i * 0.06;
-        const dur = 0.52 - i * 0.05;
-        last = scheduleTone(dest, {
-          type: i === 0 ? 'triangle' : 'sine',
-          freq: jitter(notes[i]),
-          start: start,
-          dur: dur,
-          attack: 0.008,
-          gain: i === 0 ? 0.15 : 0.13
-        });
-      }
-      return { duration: 0.56, lastNode: last };
-    },
-
-    // 9. 유출 경고: 낮은 경고 북소리 (130 -> 65Hz, 170ms)
-    leak: function (dest, now) {
-      scheduleTone(dest, {
-        type: 'triangle',
-        freq: jitter(165),
-        freqEnd: 82,
-        start: now,
-        dur: 0.13,
-        attack: 0.005,
-        gain: 0.11
-      });
-      const last = scheduleTone(dest, {
-        type: 'sine',
-        freq: jitter(130),
-        freqEnd: 65,
-        start: now,
-        dur: 0.17,
-        attack: 0.005,
-        gain: 0.22
-      });
-      return { duration: 0.185, lastNode: last };
-    },
-
-    // 10. 진법 배치: 경쾌한 옥돌 착수음 (440 -> 660Hz, 70ms)
-    build: function (dest, now) {
-      const last = scheduleTone(dest, {
-        type: 'triangle',
-        freq: jitter(440),
-        freqEnd: jitter(660),
-        start: now,
-        dur: 0.07,
-        attack: 0.004,
-        gain: 0.12
-      });
-      return { duration: 0.085, lastNode: last };
-    },
-
-    // 11. 2성 융합: 청아한 2음 공명 (523 -> 784Hz, 150ms)
-    fuse: function (dest, now) {
       scheduleTone(dest, {
         type: 'sine',
-        freq: jitter(523.25),
+        freq: 110,
+        freqEnd: 48,
         start: now,
-        dur: 0.11,
-        attack: 0.006,
-        gain: 0.12
+        dur: 0.22,
+        attack: 0.005,
+        gain: 0.28
       });
-      const last = scheduleTone(dest, {
-        type: 'triangle',
-        freq: jitter(783.99),
-        start: now + 0.055,
-        dur: 0.145,
-        attack: 0.006,
-        gain: 0.13
-      });
-      return { duration: 0.215, lastNode: last };
-    },
-
-    // 12. 3성 신화 융합: 장엄한 오음계 아르페지오 (C5 -> E5 -> G5 -> C6, 480ms)
-    mythicFuse: function (dest, now) {
-      const notes = [523.25, 659.25, 783.99, 1046.5];
+      const notes = [261.63, 392.0, 523.25, 659.25, 783.99];
       let last = null;
       for (let i = 0; i < notes.length; i++) {
-        const start = now + i * 0.075;
-        const dur = i === notes.length - 1 ? 0.3 : 0.2;
+        const start = now + i * 0.055;
+        const dur = 0.54 - i * 0.045;
         last = scheduleTone(dest, {
           type: i % 2 === 0 ? 'triangle' : 'sine',
           freq: jitter(notes[i]),
           start: start,
           dur: dur,
           attack: 0.007,
-          gain: 0.135
+          gain: i === 0 ? 0.22 : 0.2
         });
       }
-      return { duration: 0.54, lastNode: last };
+      return { duration: 0.62, lastNode: last };
     },
 
-    // 13. 경지 돌파: 상승 오음계 종소리 (D5 -> E5 -> A5 -> D6, 360ms)
+    // 9. 유출 경고: 묵직한 경고 북소리
+    leak: function (dest, now) {
+      scheduleTone(dest, {
+        type: 'triangle',
+        freq: jitter(175),
+        freqEnd: 82,
+        start: now,
+        dur: 0.14,
+        attack: 0.004,
+        gain: 0.19
+      });
+      const last = scheduleTone(dest, {
+        type: 'sine',
+        freq: jitter(132),
+        freqEnd: 60,
+        start: now,
+        dur: 0.19,
+        attack: 0.004,
+        gain: 0.32
+      });
+      return { duration: 0.21, lastNode: last };
+    },
+
+    // 10. 진법 배치: 탄력 있는 옥돌 착수음 + 맑은 여운
+    build: function (dest, now) {
+      scheduleTone(dest, {
+        type: 'sine',
+        freq: jitter(880),
+        freqEnd: jitter(660),
+        start: now,
+        dur: 0.04,
+        attack: 0.003,
+        gain: 0.12
+      });
+      const last = scheduleTone(dest, {
+        type: 'triangle',
+        freq: jitter(440),
+        freqEnd: jitter(660),
+        start: now,
+        dur: 0.085,
+        attack: 0.004,
+        gain: 0.22
+      });
+      return { duration: 0.1, lastNode: last };
+    },
+
+    // 11. 2성 융합: 청아한 2음 공명 + 옥 배음
+    fuse: function (dest, now) {
+      scheduleTone(dest, {
+        type: 'triangle',
+        freq: jitter(523.25),
+        start: now,
+        dur: 0.13,
+        attack: 0.005,
+        gain: 0.22
+      });
+      const last = scheduleTone(dest, {
+        type: 'triangle',
+        freq: jitter(783.99),
+        start: now + 0.055,
+        dur: 0.17,
+        attack: 0.005,
+        gain: 0.24
+      });
+      return { duration: 0.24, lastNode: last };
+    },
+
+    // 12. 3성 신화 융합: 저음 공명 + 장엄한 오음계 아르페지오 (C5-E5-G5-C6)
+    mythicFuse: function (dest, now) {
+      scheduleTone(dest, {
+        type: 'sine',
+        freq: 196.0,
+        freqEnd: 130.81,
+        start: now,
+        dur: 0.24,
+        attack: 0.006,
+        gain: 0.22
+      });
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      let last = null;
+      for (let i = 0; i < notes.length; i++) {
+        const start = now + i * 0.072;
+        const dur = i === notes.length - 1 ? 0.34 : 0.22;
+        last = scheduleTone(dest, {
+          type: i % 2 === 0 ? 'triangle' : 'sine',
+          freq: jitter(notes[i]),
+          start: start,
+          dur: dur,
+          attack: 0.006,
+          gain: 0.23
+        });
+      }
+      return { duration: 0.58, lastNode: last };
+    },
+
+    // 13. 경지 돌파: 상승 오음계 종소리 (D5-E5-A5-D6 + 저음 울림)
     breakthrough: function (dest, now) {
+      scheduleTone(dest, {
+        type: 'triangle',
+        freq: 293.66,
+        start: now,
+        dur: 0.26,
+        attack: 0.008,
+        gain: 0.18
+      });
       const notes = [587.33, 659.25, 880.0, 1174.66];
       let last = null;
       for (let i = 0; i < notes.length; i++) {
-        const start = now + i * 0.06;
-        const dur = i === notes.length - 1 ? 0.24 : 0.15;
+        const start = now + i * 0.058;
+        const dur = i === notes.length - 1 ? 0.28 : 0.17;
         last = scheduleTone(dest, {
           type: 'sine',
           freq: jitter(notes[i]),
           start: start,
           dur: dur,
-          attack: 0.006,
-          gain: 0.13
+          attack: 0.005,
+          gain: 0.23
         });
       }
-      return { duration: 0.43, lastNode: last };
+      return { duration: 0.48, lastNode: last };
     },
 
-    // 14. 승리: 선협 오음계 팡파르 (상승 4음: C5-D5-G5-C6)
+    // 14. 승리: 선협 오음계 팡파르 (C5-D5-G5-C6)
     victory: function (dest, now) {
+      scheduleTone(dest, {
+        type: 'triangle',
+        freq: 261.63,
+        start: now,
+        dur: 0.38,
+        attack: 0.01,
+        gain: 0.2
+      });
       const notes = [523.25, 587.33, 783.99, 1046.5];
       let last = null;
       for (let i = 0; i < notes.length; i++) {
-        const start = now + i * 0.09;
-        const dur = i === notes.length - 1 ? 0.38 : 0.22;
+        const start = now + i * 0.088;
+        const dur = i === notes.length - 1 ? 0.42 : 0.24;
         last = scheduleTone(dest, {
           type: i === notes.length - 1 ? 'triangle' : 'sine',
           freq: jitter(notes[i]),
           start: start,
           dur: dur,
-          attack: 0.008,
-          gain: 0.145
+          attack: 0.007,
+          gain: 0.25
         });
       }
-      return { duration: 0.66, lastNode: last };
+      return { duration: 0.72, lastNode: last };
     },
 
-    // 15. 패배: 하강 단조 종소리 (3음: A4 -> F4 -> D4)
+    // 15. 패배: 하강 단조 종소리 (A4 -> F4 -> D4)
     defeat: function (dest, now) {
       const notes = [440.0, 349.23, 293.66];
       let last = null;
       for (let i = 0; i < notes.length; i++) {
         const start = now + i * 0.13;
-        const dur = i === notes.length - 1 ? 0.36 : 0.22;
+        const dur = i === notes.length - 1 ? 0.4 : 0.24;
         last = scheduleTone(dest, {
           type: 'triangle',
           freq: jitter(notes[i]),
-          freqEnd: jitter(notes[i] * 0.97),
+          freqEnd: jitter(notes[i] * 0.96),
           start: start,
           dur: dur,
-          attack: 0.01,
-          gain: 0.15
+          attack: 0.009,
+          gain: 0.24
         });
       }
-      return { duration: 0.64, lastNode: last };
+      return { duration: 0.68, lastNode: last };
     },
 
-    // 16. UI 클릭: 미세 죽간 탭 (0.05)
+    // 16. UI 클릭: 경쾌한 죽간 탭
     uiClick: function (dest, now) {
       const last = scheduleTone(dest, {
         type: 'sine',
-        freq: jitter(620),
-        freqEnd: jitter(460),
+        freq: jitter(660),
+        freqEnd: jitter(480),
         start: now,
-        dur: 0.032,
-        attack: 0.003,
-        gain: 0.05
+        dur: 0.036,
+        attack: 0.002,
+        gain: 0.12
       });
-      return { duration: 0.048, lastNode: last };
+      return { duration: 0.052, lastNode: last };
     },
 
-    // 17. 불가 액션: 짧은 둔탁음 (160Hz, 80ms)
+    // 17. 불가 액션: 명확한 둔탁음
     error: function (dest, now) {
       const last = scheduleTone(dest, {
         type: 'triangle',
-        freq: jitter(160),
-        freqEnd: 115,
+        freq: jitter(165),
+        freqEnd: 110,
         start: now,
-        dur: 0.08,
+        dur: 0.095,
         attack: 0.004,
-        gain: 0.11
+        gain: 0.2
       });
-      return { duration: 0.095, lastNode: last };
+      return { duration: 0.11, lastNode: last };
+    },
+
+    // 18. 신화 분기 각성 (v0.5 신규): 웅장한 동라 + 5음 승천 화음
+    awaken: function (dest, now) {
+      scheduleTone(dest, {
+        type: 'triangle',
+        freq: 196.0,
+        freqEnd: 146.83,
+        start: now,
+        dur: 0.34,
+        attack: 0.008,
+        gain: 0.24
+      });
+      const notes = [523.25, 587.33, 783.99, 880.0, 1046.5];
+      let last = null;
+      for (let i = 0; i < notes.length; i++) {
+        const start = now + i * 0.055;
+        const dur = i === notes.length - 1 ? 0.34 : 0.2;
+        last = scheduleTone(dest, {
+          type: i % 2 === 0 ? 'triangle' : 'sine',
+          freq: jitter(notes[i]),
+          start: start,
+          dur: dur,
+          attack: 0.005,
+          gain: 0.22
+        });
+      }
+      return { duration: 0.58, lastNode: last };
+    },
+
+    // 19. 무한 신화 제련 (v0.5 신규): 선명한 단조 타격 + 상승 옥종 3음
+    refine: function (dest, now) {
+      scheduleTone(dest, {
+        type: 'triangle',
+        freq: jitter(659.25),
+        freqEnd: jitter(640),
+        start: now,
+        dur: 0.14,
+        attack: 0.003,
+        gain: 0.24
+      });
+      scheduleTone(dest, {
+        type: 'sine',
+        freq: jitter(1318.51),
+        freqEnd: jitter(1280),
+        start: now,
+        dur: 0.12,
+        attack: 0.003,
+        gain: 0.16
+      });
+      const notes = [783.99, 880.0, 1174.66];
+      let last = null;
+      for (let i = 0; i < notes.length; i++) {
+        last = scheduleTone(dest, {
+          type: 'sine',
+          freq: jitter(notes[i]),
+          start: now + 0.065 + i * 0.055,
+          dur: i === notes.length - 1 ? 0.24 : 0.15,
+          attack: 0.004,
+          gain: 0.2
+        });
+      }
+      return { duration: 0.44, lastNode: last };
+    },
+
+    // 20. 진법 이전 (v0.5 신규): 청옥 바람 스침 + 부드러운 착지 2음
+    move: function (dest, now) {
+      scheduleNoise(dest, {
+        start: now,
+        dur: 0.085,
+        attack: 0.006,
+        gain: 0.12,
+        filterType: 'bandpass',
+        filterFreq: jitter(1350),
+        q: 2.2
+      });
+      const last = scheduleTone(dest, {
+        type: 'sine',
+        freq: jitter(523.25),
+        freqEnd: jitter(783.99),
+        start: now + 0.02,
+        dur: 0.11,
+        attack: 0.005,
+        gain: 0.18
+      });
+      return { duration: 0.15, lastNode: last };
     }
   };
 
   function play(type, payload) {
-    if (!type || muted || !ctx || ctx.state !== 'running') {
+    if (!type || mode === 'muted' || !ctx || ctx.state !== 'running') {
       return false;
     }
 
@@ -671,7 +877,7 @@
   }
 
   function handleEvents(events) {
-    if (!events || !events.length || muted || !ctx || ctx.state !== 'running') {
+    if (!events || !events.length || mode === 'muted' || !ctx || ctx.state !== 'running') {
       return;
     }
     for (let i = 0; i < events.length; i++) {
@@ -682,19 +888,42 @@
     }
   }
 
+  function getMode() {
+    return mode;
+  }
+
+  function setMode(nextMode) {
+    if (!isValidMode(nextMode)) return mode;
+    if (nextMode !== 'muted') {
+      lastUnmutedMode = nextMode;
+    }
+    mode = nextMode;
+    saveModePref(mode);
+    syncMasterGain();
+    return mode;
+  }
+
+  function cycleMode() {
+    const idx = MODE_CYCLE.indexOf(mode);
+    const next = MODE_CYCLE[(idx + 1) % MODE_CYCLE.length];
+    return setMode(next);
+  }
+
   function isMuted() {
-    return muted;
+    return mode === 'muted';
   }
 
   function setMuted(val) {
-    muted = Boolean(val);
-    saveMutedPref(muted);
-    syncMasterGain();
-    return muted;
+    if (Boolean(val)) {
+      setMode('muted');
+    } else {
+      setMode(lastUnmutedMode || 'loud');
+    }
+    return isMuted();
   }
 
   function toggleMute() {
-    return setMuted(!muted);
+    return setMuted(mode !== 'muted');
   }
 
   function getActiveVoices() {
@@ -705,6 +934,9 @@
     unlock: unlock,
     play: play,
     handleEvents: handleEvents,
+    getMode: getMode,
+    setMode: setMode,
+    cycleMode: cycleMode,
     isMuted: isMuted,
     setMuted: setMuted,
     toggleMute: toggleMute,

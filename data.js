@@ -1,11 +1,10 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.4.1 — 통합 설계도 (window.GAME_DATA)
+ * 선협 오행 진법 디펜스 v0.5.0 — 통합 설계도 (window.GAME_DATA)
  * --------------------------------------------------------------------------
- * - 롤체식 영석 [경지 돌파] (Lv.1 연기 ~ Lv.5 화신 · 15파 격파 후 Lv.6+ 대승 무한)
- * - 2종 전장 맵(구곡 계곡 33칸 / 태극 회오리 35칸) + 외곽 오행 영맥(주속성 공명)
- * - 19종 전 진법 명시적 primaryElement · 공용 2성 primary/secondary 색상 완전 분리
- * - 15파 3막 스토리 + 무한모드(16파~ · 신화/배치 상한 해방) · 보스 칭호 5종
- * - 돌발 기연·심마 이벤트 8종 + 천겁 0파 공개 재앙 4종 · 전투 결산 리포트
+ * - 신화 4종 2택1 분기 각성(8종) · 전역 시너지 6단계 극의 · 주속성 5종 오행조화
+ * - 기연 유물 14종(판당 무료 리롤 1회 + 40g 유료) · 준비 단계 진법 이전 · 무한 신화 제련
+ * - 2종 전장 맵(구곡 계곡 / 태극 회오리 +7% 이속 균형) + 외곽 오행 영맥(주속성 공명)
+ * - 15파 3막 스토리 + 무한모드(16파~ · 대승 보조화) · 보스 칭호 5종 · 돌발 이벤트 9종
  * - Tier 2 10쌍 상점가 === 재료 합산 원가 100% 일치 · GAME_DATA 불변 유지
  * ========================================================================== */
 
@@ -15,6 +14,7 @@
   const CONFIG = {
     startingGold: 145,
     startingLives: 15,
+    maxLives: 20,
     sellRefundRatio: 0.7,
     maxFrameDt: 0.05,
     poisonTickInterval: 0.5,
@@ -32,6 +32,7 @@
     poisonRegenReduction: 0.6,
     bossCcImmuneDuration: 3.0,
     bossCcDurationScale: 0.5,
+    maxVulnBonusPct: 1.0,
     shopSlots: 4,
     shopRerollBaseCost: 15,
     shopRerollStepCost: 5,
@@ -43,8 +44,17 @@
     mergeFeeMythicT3: 160,
     mythicUnlockRealm: 3,
     uniqueMythicOnBoard: true,
+    mythicAwakenCost: 120,
+    towerMoveCost: 25,
+    baseFreeMovesPerWave: 1,
+    mythicRefineBaseCost: 140,
+    mythicRefineStepCost: 60,
+    mythicMaxRefineLevel: 5,
+    mythicRefineDmgMultPerLevel: 1.16,
+    mythicRefineAsAddPctPerLevel: 0.05,
     relicWaveNumbers: [3, 6, 9, 12],
-    relicFreeRerollsPerModal: 1,
+    relicFreeRerollsPerRun: 1,
+    relicPaidRerollCost: 40,
     storyWaves: 15,
     endlessBossInterval: 3,
     defaultMapId: 'windingValley',
@@ -144,7 +154,7 @@
     tier2Chance: 0.5,
     dmgAddPct: 0.1,
     baseDmgMult: { normal: 1.22, hard: 1.32 },
-    dmgMultPerStack: 1.18,
+    dmgMultPerStack: 1.12,
     baseSynergyBonus: 0.25,
     synergyBonusPerStack: 0.2
   };
@@ -155,7 +165,8 @@
       id: 'windingValley',
       name: '구곡 계곡',
       shortName: '구곡 계곡',
-      desc: '33칸 구불구불한 계곡 길 (기본맵)',
+      desc: '33칸 구불구불한 계곡 길 · 직선·긴 사거리 유리 (기본맵)',
+      enemySpeedMult: 1.0,
       cols: 16,
       rows: 9,
       cellSize: 60,
@@ -187,7 +198,8 @@
       id: 'taijiSpiral',
       name: '태극 회오리',
       shortName: '태극 회오리',
-      desc: '35칸 중앙 수련처 포위 선협 회오리맵',
+      desc: '35칸 중앙 수련처 포위 선협 회오리맵 · 중앙 포위 · 적 이속 +7%',
+      enemySpeedMult: 1.07,
       cols: 16,
       rows: 9,
       cellSize: 60,
@@ -493,6 +505,20 @@
       safeDesc: '영석을 아끼고 안전하게 패스 (비용 없음)',
       safeGold: 0,
       isUniqueRelic: false
+    },
+    {
+      id: 'spirit_herb',
+      category: '비경 기연',
+      title: '천년 영약 채취',
+      flavor: '험준한 절벽 틈에서 천년 영약이 빛난다. 강화된 요수 공세를 버텨내면 수련처의 생명을 크게 회복할 수 있다.',
+      riskTag: '회복 도전',
+      riskTitle: '천년 영약 채취 감행',
+      riskDesc: '다음 파 적 체력 ×1.25 → 클리어 시 생명 +3 회복(최대 20) + 영석 +80g',
+      safeTag: '안전 선택',
+      safeTitle: '무리하지 않고 물러난다',
+      safeDesc: '안전하게 패스하고 영석 +30g 획득',
+      safeGold: 30,
+      isUniqueRelic: false
     }
   ];
 
@@ -502,14 +528,14 @@
     { id: 'unafflicted', label: '미감염' }
   ];
 
-  // 전장 전역 시너지 정의 (고정 피해는 { base, perWave } 웨이브 비례 스케일링)
+  // 전장 전역 시너지 정의 (3단계 2/4/6 극의 · 주속성 5종 오행조화 · 고정 피해 { base, perWave })
   const GLOBAL_SYNERGIES = {
     metal: {
       id: 'metal',
       name: '금 · 검기',
       shortLabel: '금',
       color: '#fef08a',
-      thresholds: [2, 4],
+      thresholds: [2, 4, 6],
       tiers: {
         2: {
           critBonus: 0,
@@ -522,6 +548,14 @@
           chainCount: 2,
           chainRadius: 90,
           chainDamageRatio: 0.9
+        },
+        6: {
+          label: '만검극의',
+          critBonus: 0.18,
+          chainCount: 3,
+          chainRadius: 90,
+          chainDamageRatio: 1.2,
+          critArmorPiercePct: 0.4
         }
       }
     },
@@ -530,7 +564,7 @@
       name: '목 · 역병',
       shortLabel: '목',
       color: '#2dd4bf',
-      thresholds: [2, 4],
+      thresholds: [2, 4, 6],
       tiers: {
         2: {
           spreadRadius: 85,
@@ -541,6 +575,13 @@
           spreadRadius: 115,
           burstDamage: { base: 20, perWave: 4 },
           poisonTickBonusPct: 0.35
+        },
+        6: {
+          label: '만독극의',
+          spreadRadius: 140,
+          burstDamage: { base: 36, perWave: 7 },
+          poisonTickBonusPct: 0.65,
+          poisonVulnPct: 0.12
         }
       }
     },
@@ -549,7 +590,7 @@
       name: '수 · 빙결',
       shortLabel: '수',
       color: '#60a5fa',
-      thresholds: [2, 4],
+      thresholds: [2, 4, 6],
       tiers: {
         2: {
           hitsNeeded: 4,
@@ -560,6 +601,13 @@
           hitsNeeded: 3,
           freezeDuration: 1.1,
           shatterDamage: { base: 36, perWave: 6 }
+        },
+        6: {
+          label: '빙하극의',
+          hitsNeeded: 2,
+          freezeDuration: 1.3,
+          shatterDamage: { base: 64, perWave: 11 },
+          slowFreezeVulnPct: 0.1
         }
       }
     },
@@ -568,21 +616,32 @@
       name: '화 · 작열',
       shortLabel: '화',
       color: '#ff5a36',
-      thresholds: [2, 4],
+      thresholds: [2, 4, 6],
       tiers: {
         2: {
           burnTickDamage: { base: 3, perWave: 0.6 },
           burnDuration: 2.5,
           splashRadiusBonusPct: 0.15,
           deathBlastRadius: 0,
-          deathBlastDamage: null
+          deathBlastDamage: null,
+          deathSpreadBurn: false
         },
         4: {
           burnTickDamage: { base: 6, perWave: 1.2 },
           burnDuration: 2.5,
           splashRadiusBonusPct: 0.3,
           deathBlastRadius: 65,
-          deathBlastDamage: { base: 14, perWave: 3 }
+          deathBlastDamage: { base: 14, perWave: 3 },
+          deathSpreadBurn: false
+        },
+        6: {
+          label: '업화극의',
+          burnTickDamage: { base: 11, perWave: 2.2 },
+          burnDuration: 2.5,
+          splashRadiusBonusPct: 0.45,
+          deathBlastRadius: 90,
+          deathBlastDamage: { base: 28, perWave: 6 },
+          deathSpreadBurn: true
         }
       }
     },
@@ -591,7 +650,7 @@
       name: '토 · 지진',
       shortLabel: '토',
       color: '#c26d1f',
-      thresholds: [2, 4],
+      thresholds: [2, 4, 6],
       tiers: {
         2: {
           everyNthShot: 4,
@@ -608,20 +667,29 @@
           shredDuration: 3.5,
           stunDuration: 0.55,
           damageRatio: 0.7
+        },
+        6: {
+          label: '후토극의',
+          everyNthShot: 2,
+          quakeRadius: 140,
+          shredAmount: 12,
+          shredDuration: 4.0,
+          stunDuration: 0.75,
+          damageRatio: 1.15
         }
       }
     },
     harmony: {
       id: 'harmony',
-      name: '오행조화',
-      shortLabel: '오행',
+      name: '오행조화(주속성 5종)',
+      shortLabel: '오행(주)',
       color: '#c084fc',
       thresholds: [5],
       tiers: {
         5: {
-          procChance: 0.15,
-          damage: { base: 25, perWave: 8 },
-          radius: 65
+          procChance: 0.22,
+          damage: { base: 35, perWave: 11 },
+          radius: 85
         }
       }
     }
@@ -1079,6 +1147,125 @@
     }
   };
 
+  // 신화 4종 2택1 Transformative 분기 각성 (8종 · 120g · 영구 1회 선택)
+  const MYTHIC_AWAKENINGS = {
+    'earth+metal+wood': [
+      {
+        id: 'sword_slayer',
+        route: 'A',
+        name: '참마검선',
+        shortName: '참마검선',
+        color: '#fbbf24',
+        summary: '보스 처형×2 · 방벽 ×1.6',
+        desc: '처형 잃은 체력 5.5% · 처형 상한 ×2.0 · 보호막(방벽) 대상 피해 ×1.6 (보호막 구간 한정)',
+        executeMissingHpPct: 0.055,
+        executeMaxBonusMult: 2.0,
+        shieldDamageMult: 1.6
+      },
+      {
+        id: 'sword_rain',
+        route: 'B',
+        name: '만검강림',
+        shortName: '만검강림',
+        color: '#2dd4bf',
+        summary: '5타 6기 검우+방깎',
+        desc: '매 5타마다 사거리 내 최대 6기에게 공격력 110% 비검 소나기 + 방깎 -10(4초)',
+        everyNthHit: 5,
+        maxTargets: 6,
+        damageRatio: 1.1,
+        shredAmount: 10,
+        shredDuration: 4.0
+      }
+    ],
+    'metal+water+wood': [
+      {
+        id: 'thunder_prison',
+        route: 'A',
+        name: '구천뢰옥',
+        shortName: '구천뢰옥',
+        color: '#fef08a',
+        summary: '6기 175px 95% 연쇄독',
+        desc: '연쇄 빙뢰 대상 6기 · 반경 175 · 피해 95% 확장 + 연쇄 피격 적 전원 맹독·둔화 동시 전염',
+        chainTargets: 6,
+        chainRadius: 175,
+        chainRatio: 0.95
+      },
+      {
+        id: 'absolute_zero',
+        route: 'B',
+        name: '절대영도',
+        shortName: '절대영도',
+        color: '#60a5fa',
+        summary: '둔화 50% · 4타 빙결폭',
+        desc: '둔화 50% · 매 4타마다 85px 강제 빙결(1.0초, 보스 0.5초) + 방무 쇄빙 피해(140+파수×18, 경지 비례)',
+        slowRatio: 0.5,
+        everyNthHit: 4,
+        radius: 85,
+        freezeDuration: 1.0,
+        shatterBase: 140,
+        shatterPerWave: 18
+      }
+    ],
+    'fire+metal+wood': [
+      {
+        id: 'crimson_lotus',
+        route: 'A',
+        name: '홍련업화',
+        shortName: '홍련업화',
+        color: '#f43f5e',
+        summary: '반경 120 · 사망 업화폭',
+        desc: '폭발 반경 120 · 화독 사망 시 110px 최대체력 8%(보스 2%, 상한 450+파×35) 2차 폭발 + 화독 전염',
+        splashRadius: 120,
+        blastRadius: 110,
+        normalHpPct: 0.08,
+        bossHpPct: 0.02,
+        capBase: 450,
+        capPerWave: 35
+      },
+      {
+        id: 'alchemy_flame',
+        route: 'B',
+        name: '단화연성',
+        shortName: '단화연성',
+        color: '#fbbf24',
+        summary: '치명 48%(2.8배) · +9g',
+        desc: '기본 치명타 48% · 치명 배율 2.8배 · 화독 사망 추가 영석 +9g (천겁 미감산)',
+        critChance: 0.48,
+        critMultiplier: 2.8,
+        deathBonusGold: 9
+      }
+    ],
+    'earth+fire+water': [
+      {
+        id: 'eight_gates',
+        route: 'A',
+        name: '팔문금쇄',
+        shortName: '팔문금쇄',
+        color: '#38bdf8',
+        summary: '장판 108 · 취약 +18%',
+        desc: '장판 반경 108 · 지속 5.5초 · 방깎 -18 · 장판 위 적 받는 모든 피해 +18% 취약(1.5초)',
+        hazardRadius: 108,
+        hazardDuration: 5.5,
+        armorShredAmount: 18,
+        vulnPct: 0.18,
+        vulnDuration: 1.5
+      },
+      {
+        id: 'heaven_quake',
+        route: 'B',
+        name: '천지개벽',
+        shortName: '천지개벽',
+        color: '#ff5a36',
+        summary: '3스택 130px 대지진',
+        desc: '장판 3스택 갱신 시(쿨 2.5초) 반경 130px 대지진(공격력 ×3.2 + 0.7초 기절, 보스 0.35초)',
+        radius: 130,
+        damageMult: 3.2,
+        stunDuration: 0.7,
+        cooldown: 2.5
+      }
+    ]
+  };
+
   function cloneEffectForGeneric(eff) {
     const copy = Object.assign({}, eff);
     if (copy.type === 'splash') {
@@ -1228,6 +1415,54 @@
       tag: '전투 기연',
       desc: '모든 진법 기본 공격력 및 독·장판 틱 피해 +22%',
       apply: { damageAddPct: 0.22 }
+    },
+    {
+      id: 'relic_crit_master',
+      kind: 'relic',
+      title: '검심통명',
+      tag: '치명 기연',
+      desc: '모든 치명타 확률 +10%, 치명타 배율 +0.35 (미보유 진법에도 10% 치명타 부여)',
+      apply: { critChanceAdd: 0.1, critMultAdd: 0.35 }
+    },
+    {
+      id: 'relic_plague_lord',
+      kind: 'relic',
+      title: '만독불침',
+      tag: '맹독 기연',
+      desc: '독 틱 피해 +35%, 독 표식 적 받는 모든 피해 +12%',
+      apply: { poisonTickPct: 0.35, poisonVulnPct: 0.12 }
+    },
+    {
+      id: 'relic_frost_heart',
+      kind: 'relic',
+      title: '빙심결',
+      tag: '빙결 기연',
+      desc: '둔화·빙결 상태 적 상대 모든 피해 +22%',
+      apply: { slowFreezeVulnPct: 0.22 }
+    },
+    {
+      id: 'relic_inferno_core',
+      kind: 'relic',
+      title: '화염핵',
+      tag: '폭발 기연',
+      desc: '광역(폭발)·장판 피해 +24%, 광역·장판 반경 +14%',
+      apply: { areaDamagePct: 0.24, areaRadiusPct: 0.14 }
+    },
+    {
+      id: 'relic_earth_shatter',
+      kind: 'relic',
+      title: '파갑진',
+      tag: '파갑 기연',
+      desc: '모든 방깎 수치 +3, 방어력 0인 적 상대 모든 피해 +15%',
+      apply: { armorShredFlat: 3, zeroArmorVulnPct: 0.15 }
+    },
+    {
+      id: 'relic_vein_master',
+      kind: 'relic',
+      title: '지맥통달',
+      tag: '영맥 기연',
+      desc: '영맥 공명 타워 최종 피해 ×1.18 추가 증폭 + 웨이브당 무료 진법 이전 +1회',
+      apply: { veinResonantDmgMult: 1.18, bonusFreeMoves: 1 }
     }
   ];
 
@@ -1562,7 +1797,7 @@
   ];
 
   window.GAME_DATA = {
-    version: '0.4.2',
+    version: '0.5.0',
     config: CONFIG,
     realms: REALMS,
     daeseungConfig: DAESEUNG_CONFIG,
@@ -1583,6 +1818,7 @@
     towerOrder: TOWER_ORDER,
     comboIds: NORMALIZED.comboIds,
     mythicIds: NORMALIZED.mythicIds,
+    mythicAwakenings: MYTHIC_AWAKENINGS,
     towers: NORMALIZED.towers,
     relics: RELICS,
     fallbackRelics: FALLBACK_RELICS,

@@ -1,11 +1,10 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.4.2 — HUD / 경지 돌파 / 상점 / 돌발 이벤트 / 조합표 / 결산 / 오디오 토글
+ * 선협 오행 진법 디펜스 v0.5.0 — HUD / 경지 돌파 / 상점 / 신화 각성·제련·이전 / 모달
  * --------------------------------------------------------------------------
  * - 비파괴 라이브 패치 유지 (data-locked="1" 이중 가드, phase: 'event' 전역 입력 차단)
- * - 0파 준비 바: [맵: 구곡 계곡/태극 회오리] + [입문/천겁] + [.curse-badge] + [#btn-audio]
- * - 웨이브 배너: 인라인 [.boss-preview-bar](예고/칭호 분기) + 보호막 게이지
- * - 상점 헤더: [.realm-btn] (canBreakthroughRealm / getMaxTowers / getMaxMythics SSOT)
- * - 주속성 영맥 공명·미공명 인스펙터 + 결과 모달 전투 결산 리포트(#result-report)
+ * - 3단 볼륨(#btn-audio: loud/soft/muted) · 1x/2x/3x 배속 · 시너지 6극의(.is-tier-6)
+ * - 신화 인스펙터 1화면 수납: .awaken-panel/.awaken-badge · .refine-section · .move-btn
+ * - 유물 모달 판당 무료 1회 + 40g 유료 리롤 · 계약 칩 3분기 · 보스 중 예고 바 라이브 숨김
  * ========================================================================== */
 
 (function () {
@@ -110,28 +109,37 @@
     if (key === 'metal') {
       lines.push('[2] 치명타 시 주변 90px 적 1명에게 공격력 60% 황금 검기 연쇄');
       lines.push('[4] 치명타율 +10%, 주변 90px 적 2명에게 공격력 90% 황금 검기 연쇄');
+      lines.push('[6 만검극의] 치명타율 +18%, 3명 120% 검기 연쇄 + 치명타 시 방어 40% 관통');
     } else if (key === 'wood') {
       const b2 = Math.round(Engine.getScaledSynergyValue(def.tiers[2].burstDamage, w) * fixedProcMult);
       const b4 = Math.round(Engine.getScaledSynergyValue(def.tiers[4].burstDamage, w) * fixedProcMult);
+      const b6 = Math.round(Engine.getScaledSynergyValue(def.tiers[6].burstDamage, w) * fixedProcMult);
       lines.push('[2] 독 적 사망 시 85px 독안개 폭발(현재 ' + w + '파 기준 방무 ' + b2 + ' + 독 전염)');
       lines.push('[4] 115px 독안개 폭발(방무 ' + b4 + ') + 독 틱 피해 +35%');
+      lines.push('[6 만독극의] 140px 폭발(방무 ' + b6 + ') + 독 틱 +65% + 독 표식 적 받는 피해 +12%');
     } else if (key === 'water') {
       const s2 = Math.round(Engine.getScaledSynergyValue(def.tiers[2].shatterDamage, w) * fixedProcMult);
       const s4 = Math.round(Engine.getScaledSynergyValue(def.tiers[4].shatterDamage, w) * fixedProcMult);
+      const s6 = Math.round(Engine.getScaledSynergyValue(def.tiers[6].shatterDamage, w) * fixedProcMult);
       lines.push('[2] 둔화 적 수 계열 4타 누적 시 0.8초 빙결 + ' + s2 + ' 쇄빙 피해');
       lines.push('[4] 둔화 적 수 계열 3타 누적 시 1.1초 빙결 + ' + s4 + ' 쇄빙 피해');
+      lines.push('[6 빙하극의] 2타 누적 시 1.3초 빙결 + ' + s6 + ' 쇄빙 + 둔화·빙결 적 받는 피해 +10%');
     } else if (key === 'fire') {
       const t2 = Math.round(Engine.getScaledSynergyValue(def.tiers[2].burnTickDamage, w) * fixedProcMult);
       const t4 = Math.round(Engine.getScaledSynergyValue(def.tiers[4].burnTickDamage, w) * fixedProcMult);
       const d4 = Math.round(Engine.getScaledSynergyValue(def.tiers[4].deathBlastDamage, w) * fixedProcMult);
+      const t6 = Math.round(Engine.getScaledSynergyValue(def.tiers[6].burnTickDamage, w) * fixedProcMult);
+      const d6 = Math.round(Engine.getScaledSynergyValue(def.tiers[6].deathBlastDamage, w) * fixedProcMult);
       lines.push('[2] 화 계열 착탄 시 화상(' + t2 + '/0.5초) + 폭발 반경 +15%');
       lines.push('[4] 화상(' + t4 + '/0.5초) + 반경 +30% + 화상 적 사망 시 65px 폭발(' + d4 + ')');
+      lines.push('[6 업화극의] 화상(' + t6 + '/0.5초) + 반경 +45% + 90px 폭발(' + d6 + ') + 화상 재전염');
     } else if (key === 'earth') {
       lines.push('[2] 토 계열 4타마다 90px 지진 충격파(방깎 -5 + 0.35초 경직)');
       lines.push('[4] 토 계열 3타마다 115px 충격파(방깎 -8 + 0.55초 경직 + 공력 70%)');
+      lines.push('[6 후토극의] 토 계열 2타마다 140px 대지진(방깎 -12 + 0.75초 기절 + 공력 115%)');
     } else if (key === 'harmony') {
       const bolt = Math.round(Engine.getScaledSynergyValue(def.tiers[5].damage, w) * fixedProcMult);
-      lines.push('[5] 5속성 모두 보유 시 기본 착탄 15% 확률 오행 낙뢰(현재 ' + w + '파 기준 방무 ' + bolt + ', 65px)');
+      lines.push('[5 주속성 5종] 주속성(金·木·水·火·土) 5종 모두 배치 시 착탄 22% 확률 오행 낙뢰(현재 ' + w + '파 기준 방무 ' + bolt + ', 85px)');
     }
     return def.name + ' (' + w + '파 · ' + realm.name + ' 기준)\n' + lines.join('\n');
   }
@@ -233,7 +241,8 @@
     });
     if (dom.btnAudio) {
       dom.btnAudio.addEventListener('click', function () {
-        if (actions.toggleAudio) actions.toggleAudio();
+        if (actions.cycleAudio) actions.cycleAudio();
+        else if (actions.toggleAudio) actions.toggleAudio();
       });
     }
     dom.btnRestart.addEventListener('click', function () {
@@ -274,11 +283,25 @@
   function syncAudioButton() {
     if (!dom.btnAudio) return;
     const Audio = window.GameAudio;
-    const isMuted = Audio && typeof Audio.isMuted === 'function' ? Boolean(Audio.isMuted()) : false;
-    dom.btnAudio.textContent = isMuted ? '🔇' : '🔊';
+    let mode = 'loud';
+    if (Audio && typeof Audio.getMode === 'function') {
+      mode = Audio.getMode();
+    } else if (Audio && typeof Audio.isMuted === 'function' && Audio.isMuted()) {
+      mode = 'muted';
+    }
+    const isMuted = mode === 'muted';
+    const isSoft = mode === 'soft';
+    dom.btnAudio.textContent = isMuted ? '🔇' : (isSoft ? '🔉' : '🔊');
     dom.btnAudio.classList.toggle('is-muted', isMuted);
+    dom.btnAudio.classList.toggle('is-soft', isSoft);
     dom.btnAudio.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
-    dom.btnAudio.title = isMuted ? '효과음 켜기 (M)' : '효과음 음소거/해제 (M)';
+    if (isMuted) {
+      dom.btnAudio.title = '효과음: 음소거 (클릭: 100% · M: 복원)';
+    } else if (isSoft) {
+      dom.btnAudio.title = '효과음: 50% (클릭: 음소거 · M: 음소거)';
+    } else {
+      dom.btnAudio.title = '효과음: 100% (클릭: 50% · M: 음소거)';
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -324,7 +347,7 @@
         dom.btnMap.disabled = !canTogglePrep;
         dom.btnMap.classList.toggle('hidden', state.currentWave > 0);
         dom.btnMap.title = canTogglePrep
-          ? '클릭해 전장 맵 전환 (' + mapDef.desc + ' · 배치된 진법은 100% 환불)'
+          ? '클릭해 전장 맵 전환 (구곡 계곡: 직선·긴 사거리 유리 / 태극 회오리: 중앙 포위 · 적 이속 +7% · 배치 진법 100% 환불)'
           : '맵은 1파 시작 전에만 전환 가능';
       }
 
@@ -358,7 +381,7 @@
       dom.btnWave.disabled = state.phase !== 'ready' || state.codexOpen;
 
       dom.btnSpeed.textContent = state.speedMult + 'x';
-      dom.btnSpeed.setAttribute('aria-pressed', state.speedMult === 2 ? 'true' : 'false');
+      dom.btnSpeed.setAttribute('aria-pressed', state.speedMult > 1 ? 'true' : 'false');
       dom.btnSpeed.disabled = modalLocked;
 
       dom.btnPause.textContent = state.paused ? '재개' : '일시정지';
@@ -382,10 +405,10 @@
       : Engine.getWaveDef(targetWaveNum);
     const preview = Engine.getUpcomingBossPreview(state);
     const contractSig = state.nextWaveContract
-      ? (state.nextWaveContract.id + ':' + state.nextWaveContract.rewardGold)
+      ? (state.nextWaveContract.id + ':' + (state.nextWaveContract.rewardGold || 0) + ':' + (state.nextWaveContract.rewardLives || 0))
       : '';
     const waveSig = [
-      targetWaveNum, state.phase, state.difficulty, state.activeCurse || '',
+      targetWaveNum, state.phase, state.difficulty, state.mapId, state.activeCurse || '',
       waveDef ? waveDef.title : '',
       preview ? (preview.waveNumber + ':' + preview.affixes.join(',')) : '',
       contractSig
@@ -409,9 +432,14 @@
       const chips = [];
       if (state.nextWaveContract) {
         const c = state.nextWaveContract;
-        const cDesc = c.id === 'frenzy_taunt'
-          ? '적 이속 ×1.25 → +' + c.rewardGold + 'g · 무료리롤 ' + c.rewardFreeRerolls
-          : '적 체력 ×1.20 → +' + c.rewardGold + 'g 반환';
+        let cDesc;
+        if (c.id === 'frenzy_taunt') {
+          cDesc = '적 이속 ×1.25 → +' + c.rewardGold + 'g · 무료리롤 ' + c.rewardFreeRerolls;
+        } else if (c.id === 'spirit_herb') {
+          cDesc = '적 체력 ×1.25 → 생명 +' + (c.rewardLives || 3) + '(최대' + (DATA.config.maxLives || 20) + ') · +' + c.rewardGold + 'g';
+        } else {
+          cDesc = '적 체력 ×1.20 → +' + c.rewardGold + 'g 반환';
+        }
         chips.push(
           '<span class="wave-chip wave-chip--contract">' +
           '<strong>계약 · ' + escapeHtml(c.title) + '</strong>' +
@@ -423,7 +451,7 @@
       for (let i = 0; i < waveDef.groups.length; i++) {
         const g = waveDef.groups[i];
         const tpl = DATA.enemies[g.enemyId];
-        const eff = Engine.getEffectiveEnemyStats(g.enemyId, waveDef, state.difficulty, state.activeCurse, state.nextWaveContract);
+        const eff = Engine.getEffectiveEnemyStats(g.enemyId, waveDef, state.difficulty, state.activeCurse, state.nextWaveContract, state.mapId);
         if (!tpl || !eff) continue;
         const tags = [];
         if (tpl.instantDefeatOnLeak) tags.push('<span class="gimmick-tag is-fatal">유출 시 즉시패배</span>');
@@ -461,6 +489,11 @@
           activeBoss = e;
         }
       }
+    }
+
+    // P2-6: 보스 생존 중 #boss-preview-bar 라이브 숨김 (하단 #boss-bar와 중복 제거)
+    if (dom.bossPreviewBar) {
+      dom.bossPreviewBar.classList.toggle('hidden', Boolean(activeBoss));
     }
 
     if (!activeBoss) {
@@ -524,15 +557,17 @@
 
       const tierUp = nextTier > curTier;
       const countUp = !tierUp && nextVal > curVal;
-      const targetStr = isHarmony ? '5' : (curVal >= 2 ? '4' : '2');
-      const tierCls = curTier === 5 ? 'is-tier-5' : (curTier === 4 ? 'is-tier-4' : (curTier === 2 ? 'is-tier-2' : ''));
+      const targetStr = isHarmony ? '5' : (curVal >= 4 ? '6' : (curVal >= 2 ? '4' : '2'));
+      const tierCls = curTier === 6
+        ? 'is-tier-6'
+        : (curTier === 5 ? 'is-tier-5' : (curTier === 4 ? 'is-tier-4' : (curTier === 2 ? 'is-tier-2' : '')));
       const prevCls = tierUp ? 'is-preview-up' : (countUp ? 'is-preview-count' : '');
 
       const tooltip = formatSynergyTooltip(key, effWave, state);
       const countDisplay = nextVal > curVal ? (curVal + '→' + nextVal + '/' + targetStr) : (curVal + '/' + targetStr);
       const badgeText = tierUp
-        ? (nextTier + ' 활성 예정!')
-        : (curTier > 0 ? (isHarmony ? '발동' : curTier + '단계') : '');
+        ? (nextTier === 6 ? '6극의 예정!' : nextTier + ' 활성 예정!')
+        : (curTier > 0 ? (isHarmony ? '발동' : (curTier === 6 ? '6극의' : curTier + '단계')) : '');
 
       return (
         '<div class="syn-pill ' + tierCls + ' ' + prevCls + '" title="' + escapeHtml(tooltip) + '">' +
@@ -682,8 +717,8 @@
     const allLocked = Engine.areAllShopSlotsLocked(state);
     const tier2Pct = Math.round(Engine.getShopTier2Chance(state) * 100);
     dom.shopTierHint.textContent = tier2Pct > 0
-      ? '1~4 배치 · R 리롤 · L 경지 · C 조합표 · M 음소거 · T2 ' + tier2Pct + '%'
-      : '1~4 배치 · R 리롤 · L 경지 · C 조합표 · M 음소거 · 축기(Lv.2) T2';
+      ? '1~4 배치 · R 리롤 · L 경지 · V 이전 · C 조합표 · T2 ' + tier2Pct + '%'
+      : '1~4 배치 · R 리롤 · L 경지 · V 이전 · C 조합표 · 축기 T2';
     if (allLocked) {
       dom.btnShopReroll.textContent = '전부 잠금됨';
     } else if (freeRerolls > 0) {
@@ -742,10 +777,17 @@
       }).join(',');
       const veinBonus = Engine.getTowerVeinBonus(selectedTower, state);
       const veinSig = veinBonus ? (veinBonus.element + ':' + (veinBonus.resonant ? 1 : 0)) : 'none';
+      const refineInfo = Engine.getMythicRefineInfo ? Engine.getMythicRefineInfo(state, selectedTower) : null;
+      const refineSig = refineInfo
+        ? ((refineInfo.unlocked ? 1 : 0) + ':' + refineInfo.level + ':' + (refineInfo.maxed ? 1 : 0) + ':' + (refineInfo.ingredient ? refineInfo.ingredient.id : 'none'))
+        : 'none';
       structSig = [
         'tower', selectedTower.id, selectedTower.typeId,
+        selectedTower.awakeningId || 'none',
+        selectedTower.refineLevel || 0,
         state.realmLevel, state.difficulty, maxMythicsCur, maxTowersCur,
-        veinSig,
+        state.endlessUnlocked ? 1 : 0,
+        veinSig, refineSig,
         selectedTower.debuffedByAura ? 'A1' : 'A0',
         ownedMythics, matSig, phaseGroup
       ].join(':');
@@ -765,9 +807,9 @@
         dom.inspectorContent.innerHTML =
           '<div class="insp-empty">' +
             '<strong>진법을 선택하거나 상점에서 배치하세요</strong>' +
-            '<span>• 외곽 <strong>오행 영맥(金木水火土)</strong>에 <strong>주속성</strong>이 일치하는 진법을 배치하면 강력한 공명 보너스가 발동합니다.</span>' +
-            '<span>• 영석으로 <strong>[경지 돌파(L)]</strong>를 올려 배치 상한(' + maxTowersCur + '기)과 2성 확률을 확장하고, <strong>금단(Lv.3)</strong>에서 신화 융합을 해금하세요.</span>' +
-            '<span>• 상단 <strong>보스 칭호 예고</strong>에 맞춰 진형과 <strong>[조합표(C)]</strong>를 정비하세요. (현재 신화 상한 ' + maxMythicsCur + '기)</span>' +
+            '<span>• 외곽 <strong>오행 영맥(金木水火土)</strong>에 <strong>주속성</strong>이 일치하는 진법을 배치하면 공명이 발동합니다.</span>' +
+            '<span>• 준비 단계에서 <strong>[이전(V)]</strong>으로 진법 자리를 옮길 수 있으며(웨이브당 무료 1회), 신화는 <strong>2택1 각성(120g)</strong>이 가능합니다.</span>' +
+            '<span>• <strong>[경지 돌파(L)]</strong>로 배치(' + maxTowersCur + '기)·신화(' + maxMythicsCur + '기)를 확장하고 <strong>6단계 극의</strong>를 노려보세요.</span>' +
           '</div>';
       }
     }
@@ -788,19 +830,20 @@
         '<span class="insp-title" style="color:' + def.color + '">' + escapeHtml(def.symbol + ' ' + def.name) + '</span>' +
         '<span class="tier-tag tier-' + def.tier + '">' + escapeHtml(tierLabel + primaryLabel + ' · ' + slot.cost + 'g') + '</span>' +
       '</div>' +
-      '<p class="insp-desc">' + escapeHtml(def.desc) + '</p>' +
+      '<p class="insp-desc" title="' + escapeHtml(def.desc) + '">' + escapeHtml(def.desc) + '</p>' +
       '<div class="insp-stats">' +
         '<div class="insp-stat-box"><span>기본 공격력</span><strong>' + def.damage + '</strong></div>' +
         '<div class="insp-stat-box"><span>공격속도</span><strong>' + def.attackSpeed.toFixed(2) + '/s</strong></div>' +
         '<div class="insp-stat-box"><span>사거리</span><strong>' + previewRange + '</strong></div>' +
       '</div>' +
-      '<p class="insp-desc">빈 칸을 클릭해 배치하세요. (주속성 ' + escapeHtml(pDef ? pDef.hanja : '') + ' 영맥 위 배치 시 공명 발동 · 불일치 시 효과 없음 · 우클릭/ESC 취소)</p>';
+      '<p class="insp-desc">빈 칸을 클릭해 배치하세요. (주속성 ' + escapeHtml(pDef ? pDef.hanja : '') + ' 영맥 위 배치 시 공명 발동 · 우클릭/ESC 취소)</p>';
   }
 
   function renderTowerInspectorDOM(state, tower, fusionOpts) {
     const def = DATA.towers[tower.typeId];
     const pDef = getPrimaryElementDef(def);
-    const tierLabel = def.tier === 3 ? '★ 신화 T3' : (def.tier === 2 ? '영웅 T2' : '기본 T1');
+    const refineStars = (tower.refineLevel || 0) > 0 ? (' ★' + tower.refineLevel) : '';
+    const tierLabel = def.tier === 3 ? ('★ 신화 T3' + refineStars) : (def.tier === 2 ? '영웅 T2' : '기본 T1');
     const primaryLabel = pDef ? (' · 주속성 ' + pDef.hanja) : '';
     const veinBonus = Engine.getTowerVeinBonus(tower, state);
     const maxMythics = Engine.getMaxMythics(state);
@@ -816,12 +859,77 @@
       } else {
         statusBadgesHtml +=
           '<span class="insp-vein-tag is-inactive">' +
-          escapeHtml(veinBonus.veinDef.name + ' 미공명 (주속성 ' + veinBonus.veinDef.hanja + ' 필요 · 효과 없음)') +
+          escapeHtml(veinBonus.veinDef.name + ' 미공명 (주속성 ' + veinBonus.veinDef.hanja + ' 필요)') +
           '</span>';
       }
     }
     if (tower.debuffedByAura) {
-      statusBadgesHtml += '<span class="insp-aura-tag">⚠ [위압] 오라 영향 중 (공속 ×0.7)</span>';
+      statusBadgesHtml += '<span class="insp-aura-tag">⚠ [위압] 공속 ×0.7</span>';
+    }
+
+    // P1-1: 신화 2택1 분기 각성 (컴팩트 2열 .awaken-grid / 각성 후 1줄 .awaken-badge 대체)
+    let awakenHtml = '';
+    if (def.tier === 3 && Engine.getMythicAwakeningOptions) {
+      const awInfo = Engine.getMythicAwakeningOptions(state, tower);
+      if (awInfo) {
+        if (awInfo.awakened && awInfo.current) {
+          const cur = awInfo.current;
+          awakenHtml =
+            '<div class="awaken-badge" style="border-color:' + cur.color + '" title="' + escapeHtml(cur.name + ': ' + cur.desc) + '">' +
+              '<span class="awaken-badge-name" style="color:' + cur.color + '">✦ 각성 · ' + escapeHtml(cur.name) + '</span>' +
+              '<span class="awaken-badge-sub">' + escapeHtml(cur.summary) + '</span>' +
+            '</div>';
+        } else if (awInfo.options && awInfo.options.length > 0) {
+          const awBtns = awInfo.options.map(function (opt) {
+            const routeCls = opt.route === 'B' ? 'is-route-b' : 'is-route-a';
+            return (
+              '<button type="button" class="awaken-btn ' + routeCls + '" ' +
+                'data-awaken-id="' + escapeHtml(opt.id) + '" ' +
+                'data-cost="' + awInfo.cost + '" ' +
+                'title="' + escapeHtml(opt.name + ' (' + awInfo.cost + 'g): ' + opt.desc) + '">' +
+                '<span class="awaken-btn-name" style="color:' + opt.color + '">' + escapeHtml(opt.route + ' · ' + opt.name) + '</span>' +
+                '<span class="awaken-btn-sub">' + escapeHtml(opt.summary) + '</span>' +
+              '</button>'
+            );
+          }).join('');
+          awakenHtml =
+            '<div class="awaken-panel">' +
+              '<span class="fusion-label">★ 신화 분기 각성 (택1 · ' + awInfo.cost + 'g · 영구)</span>' +
+              '<div class="awaken-grid">' + awBtns + '</div>' +
+            '</div>';
+        }
+      }
+    }
+
+    // P1-1 & P2-1: 무한모드 신화 제련 (1줄 .refine-btn + 호버 시 재료 타워 하이라이트)
+    let refineHtml = '';
+    if (def.tier === 3 && state.endlessUnlocked && Engine.getMythicRefineInfo) {
+      const rInfo = Engine.getMythicRefineInfo(state, tower);
+      if (rInfo) {
+        let rLabel;
+        let rTitle;
+        if (rInfo.maxed) {
+          rLabel = '★' + rInfo.level + ' 신화 제련 최대 달성';
+          rTitle = '신화 제련 최대 단계(★' + rInfo.maxLevel + ')입니다.';
+        } else if (rInfo.ingredient) {
+          const ingDef = DATA.towers[rInfo.ingredient.typeId];
+          rLabel = '★' + rInfo.level + '→★' + (rInfo.level + 1) + ' 제련 (' + (ingDef ? ingDef.shortName : '2성') + ' 흡수 · ' + rInfo.cost + 'g)';
+          rTitle = '소속 2성 ' + (ingDef ? ingDef.name : '') + '(' + rInfo.ingredient.col + ',' + rInfo.ingredient.row + ') 흡수 · 최종딜 ×1.16 · 공속 +5%';
+        } else {
+          rLabel = '★' + rInfo.level + '→★' + (rInfo.level + 1) + ' 제련 · 소속 2성 1기 필요 (' + rInfo.cost + 'g)';
+          rTitle = '해당 신화의 3속성 중 2속성으로 이루어진 Tier 2 타워 1기를 전장에 배치하세요. (영맥 밖 우선 흡수)';
+        }
+        refineHtml =
+          '<div class="refine-section">' +
+            '<button type="button" id="btn-tower-refine" class="refine-btn ' + (rInfo.maxed ? 'is-maxed' : '') + '" ' +
+              'data-consume-id="' + (!rInfo.maxed && rInfo.ingredient ? rInfo.ingredient.id : '') + '" ' +
+              'data-cost="' + rInfo.cost + '" ' +
+              'data-maxed="' + (rInfo.maxed ? '1' : '') + '" ' +
+              'title="' + escapeHtml(rTitle) + '">' +
+              escapeHtml(rLabel) +
+            '</button>' +
+          '</div>';
+      }
     }
 
     let fusionHtml = '';
@@ -871,16 +979,19 @@
         '<span class="tier-tag tier-' + def.tier + '">' + escapeHtml(tierLabel + primaryLabel) + '</span>' +
       '</div>' +
       (statusBadgesHtml ? '<div class="insp-status-row">' + statusBadgesHtml + '</div>' : '') +
-      '<p class="insp-desc">' + escapeHtml(def.desc) + '</p>' +
+      '<p class="insp-desc" title="' + escapeHtml(def.desc) + '">' + escapeHtml(def.desc) + '</p>' +
       '<div class="insp-stats">' +
         '<div class="insp-stat-box"><span>공격력</span><strong id="insp-dmg">-</strong></div>' +
         '<div class="insp-stat-box"><span>공속 / 사거리</span><strong id="insp-spd-rng">-</strong></div>' +
         '<div class="insp-stat-box"><span>누적피해 / 처치</span><strong id="insp-perf">-</strong></div>' +
       '</div>' +
+      awakenHtml +
+      refineHtml +
       fusionHtml +
       '<div class="insp-actions">' +
         '<button type="button" id="btn-tower-targeting" class="btn btn-target">타게팅: 선두</button>' +
-        '<button type="button" id="btn-tower-sell" class="btn btn-danger">판매 (+0)</button>' +
+        '<button type="button" id="btn-tower-move" class="btn move-btn" title="준비 단계에서 진법 위치 이전 (단축키 V)">이전(무료)[V]</button>' +
+        '<button type="button" id="btn-tower-sell" class="btn btn-danger">판매(+0)</button>' +
       '</div>';
 
     const targetBtn = document.getElementById('btn-tower-targeting');
@@ -890,10 +1001,43 @@
       });
     }
 
+    const moveBtn = document.getElementById('btn-tower-move');
+    if (moveBtn) {
+      moveBtn.addEventListener('click', function () {
+        if (actions.toggleMoveTower) actions.toggleMoveTower(tower.id);
+      });
+    }
+
     const sellBtn = document.getElementById('btn-tower-sell');
     if (sellBtn) {
       sellBtn.addEventListener('click', function () {
         if (actions.sellTower) actions.sellTower(tower.id);
+      });
+    }
+
+    const awBtns = dom.inspectorContent.querySelectorAll('.awaken-btn');
+    for (let i = 0; i < awBtns.length; i++) {
+      (function (btn) {
+        const awId = btn.dataset.awakenId;
+        btn.addEventListener('click', function () {
+          if (actions.awakenTower) actions.awakenTower(tower.id, awId);
+        });
+      })(awBtns[i]);
+    }
+
+    const refineBtn = document.getElementById('btn-tower-refine');
+    if (refineBtn) {
+      const consumeId = refineBtn.dataset.consumeId ? Number(refineBtn.dataset.consumeId) : null;
+      refineBtn.addEventListener('click', function () {
+        if (actions.refineMythicTower) actions.refineMythicTower(tower.id);
+      });
+      refineBtn.addEventListener('mouseenter', function () {
+        if (uiRef && consumeId && !refineBtn.dataset.maxed) {
+          uiRef.hoveredConsumeTowerId = consumeId;
+        }
+      });
+      refineBtn.addEventListener('mouseleave', function () {
+        if (uiRef) uiRef.hoveredConsumeTowerId = null;
       });
     }
 
@@ -922,6 +1066,7 @@
     const spdRngEl = document.getElementById('insp-spd-rng');
     const perfEl = document.getElementById('insp-perf');
     const targetBtn = document.getElementById('btn-tower-targeting');
+    const moveBtn = document.getElementById('btn-tower-move');
     const sellBtn = document.getElementById('btn-tower-sell');
 
     if (dmgEl) dmgEl.textContent = String(stats.damage);
@@ -931,10 +1076,41 @@
       targetBtn.textContent = '타게팅: ' + getTargetingLabel(tower.targeting);
       targetBtn.disabled = phaseGroup !== 'play';
     }
+    if (moveBtn) {
+      const isMovingThis = Boolean(uiRef && uiRef.movingTowerId === tower.id);
+      const moveCost = Engine.getMoveTowerCost ? Engine.getMoveTowerCost(state) : 25;
+      moveBtn.classList.toggle('is-moving', isMovingThis);
+      if (isMovingThis) {
+        moveBtn.textContent = '이전 취소[V]';
+        moveBtn.disabled = false;
+        moveBtn.title = '클릭하거나 우클릭/ESC로 진법 이전을 취소합니다.';
+      } else {
+        moveBtn.textContent = moveCost === 0 ? '이전(무료)[V]' : '이전(' + moveCost + 'g)[V]';
+        moveBtn.disabled = state.phase !== 'ready' || state.codexOpen || state.gold < moveCost;
+        moveBtn.title = state.phase !== 'ready'
+          ? '진법 이전은 준비 단계(웨이브 시작 전)에서만 가능합니다.'
+          : (moveCost === 0
+            ? '이번 웨이브 무료 이전 잔여 ' + (state.freeMovesRemaining || 0) + '회 (단축키 V)'
+            : '영석 ' + moveCost + 'g으로 진법 위치 이전 (단축키 V · 판매 환급 미포함)');
+      }
+    }
     if (sellBtn) {
       const refund = Math.floor(tower.investedGold * state.globalMods.sellRefundRatio);
-      sellBtn.textContent = '판매 (+' + refund + ')';
+      sellBtn.textContent = '판매(+' + refund + ')';
       sellBtn.disabled = phaseGroup !== 'play';
+    }
+
+    const awBtns = dom.inspectorContent.querySelectorAll('.awaken-btn');
+    for (let i = 0; i < awBtns.length; i++) {
+      const btn = awBtns[i];
+      const cost = Number(btn.dataset.cost || '120');
+      btn.disabled = phaseGroup !== 'play' || state.gold < cost;
+    }
+
+    const refineBtn = document.getElementById('btn-tower-refine');
+    if (refineBtn && Engine.getMythicRefineInfo) {
+      const rInfo = Engine.getMythicRefineInfo(state, tower);
+      refineBtn.disabled = !rInfo || !rInfo.canRefine;
     }
 
     // 이중 가드: data-locked="1" 검사로 골드 증가 틱에서도 잠금 해제 절대 불가
@@ -952,12 +1128,15 @@
    * 5. 기연 유물 모달 · 돌발 기연/심마 모달 · 조합표 모달 · 결과 모달
    * ------------------------------------------------------------------------ */
   function syncModals(state) {
-    // (a) 기연 유물 3지선다 모달
+    // (a) 기연 유물 3지선다 모달 (P1-5: 판당 무료 1회 + 40g 유료 리롤)
     const choiceVisible = state.phase === 'choice';
+    const paidCost = DATA.config.relicPaidRerollCost || 40;
+    const freeRem = state.relicFreeRerollsRemaining || 0;
     const choiceSig = choiceVisible
       ? [
           state.currentWave,
-          state.choiceRerollRemaining,
+          freeRem,
+          state.gold >= paidCost ? 1 : 0,
           state.pendingUnlockBanner || '',
           state.pendingChoices.map(function (c) { return c.id; }).join(',')
         ].join('|')
@@ -978,7 +1157,7 @@
           }
         }
         dom.choiceTitle.textContent = '기연 유물을 선택하세요';
-        dom.choiceDesc.textContent = '빌드 전체를 강화하는 기연 유물 1종을 고르세요. (모달당 무료 리롤 1회)';
+        dom.choiceDesc.textContent = '빌드 전체를 강화하는 기연 유물 1종을 고르세요. (판당 무료 리롤 1회 · 이후 ' + paidCost + 'g)';
         dom.choiceGrid.innerHTML = '';
 
         for (let i = 0; i < state.pendingChoices.length; i++) {
@@ -998,9 +1177,13 @@
           dom.choiceGrid.appendChild(btn);
         }
 
-        const rem = state.choiceRerollRemaining;
-        dom.btnRelicReroll.textContent = rem > 0 ? '무료 리롤 (' + rem + '/1)' : '무료 리롤 사용됨';
-        dom.btnRelicReroll.disabled = rem <= 0;
+        if (freeRem > 0) {
+          dom.btnRelicReroll.textContent = '무료 리롤 (' + freeRem + '/1)';
+          dom.btnRelicReroll.disabled = false;
+        } else {
+          dom.btnRelicReroll.textContent = '유료 리롤 (' + paidCost + 'g)';
+          dom.btnRelicReroll.disabled = state.gold < paidCost;
+        }
       }
     }
     if (choiceVisible) {
