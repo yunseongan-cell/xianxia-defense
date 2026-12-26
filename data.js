@@ -1,10 +1,11 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.4 — 통합 설계도 (window.GAME_DATA)
+ * 선협 오행 진법 디펜스 v0.4.1 — 통합 설계도 (window.GAME_DATA)
  * --------------------------------------------------------------------------
- * - 롤체식 영석 [경지 돌파] (Lv.1 연기 ~ Lv.6+ 대승 무한) · 신화 총 상한(입문3/천겁2)
- * - 2종 전장 맵(구곡 계곡 33칸 / 태극 회오리 35칸) + 오행 영맥(명당) 3칸
- * - 15파 3막 스토리 + 무한모드(16파~) · 예고되는 랜덤 보스 칭호 5종
- * - 돌발 기연·심마 이벤트 8종 + 천겁 0파 공개 재앙 4종
+ * - 롤체식 영석 [경지 돌파] (Lv.1 연기 ~ Lv.5 화신 · 15파 격파 후 Lv.6+ 대승 무한)
+ * - 2종 전장 맵(구곡 계곡 33칸 / 태극 회오리 35칸) + 외곽 오행 영맥(주속성 공명)
+ * - 19종 전 진법 명시적 primaryElement · 공용 2성 primary/secondary 색상 완전 분리
+ * - 15파 3막 스토리 + 무한모드(16파~ · 신화/배치 상한 해방) · 보스 칭호 5종
+ * - 돌발 기연·심마 이벤트 8종 + 천겁 0파 공개 재앙 4종 · 전투 결산 리포트
  * - Tier 2 10쌍 상점가 === 재료 합산 원가 100% 일치 · GAME_DATA 불변 유지
  * ========================================================================== */
 
@@ -128,22 +129,22 @@
       maxMythics: { normal: 3, hard: 2 },
       tier2Chance: 0.45,
       dmgAddPct: 0.1,
-      dmgMult: { normal: 1.18, hard: 1.24 },
+      dmgMult: { normal: 1.22, hard: 1.32 },
       synergyBonus: 0.25,
-      desc: '배치 16기 · 2성 45% · 최종딜 ×1.18(천겁 ×1.24) · 시너지·처형 상한 +25%'
+      desc: '배치 16기 · 2성 45% · 최종딜 ×1.22(천겁 ×1.32) · 시너지·처형 상한 +25%'
     }
   ];
 
-  // Lv.6+ (k = realmLevel - 5) 대승 무한 경지 설정
+  // Lv.6+ (k = realmLevel - 5) 대승 무한 경지 설정 (15파 격파 후 해금)
   const DAESEUNG_CONFIG = {
-    baseCost: 380,
-    costStep: 140,
+    baseCost: 360,
+    costStep: 120,
     maxTowers: 16,
     maxMythics: { normal: 3, hard: 2 },
     tier2Chance: 0.5,
     dmgAddPct: 0.1,
-    baseDmgMult: { normal: 1.18, hard: 1.24 },
-    dmgMultPerStack: 1.16,
+    baseDmgMult: { normal: 1.22, hard: 1.32 },
+    dmgMultPerStack: 1.18,
     baseSynergyBonus: 0.25,
     synergyBonusPerStack: 0.2
   };
@@ -171,15 +172,15 @@
         { col: 15, row: 7 }
       ],
       veinCandidates: [
-        { col: 2, row: 3 },
+        { col: 3, row: 0 },
+        { col: 2, row: 0 },
         { col: 3, row: 5 },
-        { col: 6, row: 2 },
-        { col: 7, row: 4 },
-        { col: 6, row: 5 },
-        { col: 11, row: 2 },
-        { col: 11, row: 4 },
-        { col: 11, row: 6 },
-        { col: 14, row: 5 }
+        { col: 5, row: 3 },
+        { col: 8, row: 3 },
+        { col: 10, row: 5 },
+        { col: 12, row: 5 },
+        { col: 6, row: 8 },
+        { col: 14, row: 4 }
       ]
     },
     taijiSpiral: {
@@ -201,68 +202,78 @@
         { col: 9, row: 4 }
       ],
       veinCandidates: [
-        { col: 5, row: 2 },
-        { col: 8, row: 2 },
-        { col: 11, row: 2 },
-        { col: 6, row: 3 },
-        { col: 10, row: 3 },
-        { col: 6, row: 5 },
-        { col: 9, row: 5 },
-        { col: 11, row: 5 },
-        { col: 8, row: 6 }
+        { col: 5, row: 0 },
+        { col: 11, row: 0 },
+        { col: 3, row: 4 },
+        { col: 3, row: 6 },
+        { col: 6, row: 8 },
+        { col: 11, row: 8 },
+        { col: 14, row: 3 },
+        { col: 14, row: 5 },
+        { col: 11, row: 4 }
       ]
     }
   };
 
   const MAP_ORDER = ['windingValley', 'taijiSpiral'];
 
-  // 오행 영맥(명당) 5속성 — 타워 elements에 해당 속성 포함 시 2배 공명
+  // 오행 영맥(명당) 5속성 — 타워 primaryElement 일치 시에만 공명 발동 (불일치 시 효과 없음)
   const SPIRIT_VEINS = {
     metal: {
       id: 'metal',
       name: '금맥',
       hanja: '金',
       color: '#fef08a',
-      attackSpeedAddPct: 0.1,
-      resonanceMult: 2,
-      desc: '공속 +10% (금 공명 +20%)'
+      attackSpeedAddPct: 0.25,
+      critChanceAdd: 0.15,
+      critBaseMultiplier: 2.0,
+      resonanceMult: 1,
+      shortDesc: '공속 +25% · 치명 +15%',
+      desc: '주속성 일치 시 발동 · 공속 +25% · 치명타 확률 +15%'
     },
     wood: {
       id: 'wood',
       name: '목맥',
       hanja: '木',
       color: '#2dd4bf',
-      dotTickAddPct: 0.12,
-      resonanceMult: 2,
-      desc: '독·장판 틱 +12% (목 공명 +24%)'
+      dotTickMult: 1.35,
+      killBonusGold: 2,
+      resonanceMult: 1,
+      shortDesc: '독·장판 틱 ×1.35 · 처치 +2g',
+      desc: '주속성 일치 시 발동 · 독·장판 틱 피해 ×1.35 · 처치 영석 +2g'
     },
     water: {
       id: 'water',
       name: '수맥',
       hanja: '水',
       color: '#60a5fa',
-      rangeFlat: 18,
-      resonanceMult: 2,
-      desc: '사거리 +18 (수 공명 +36)'
+      rangeFlat: 60,
+      resonanceMult: 1,
+      shortDesc: '사거리 +60',
+      desc: '주속성 일치 시 발동 · 사거리 +60'
     },
     fire: {
       id: 'fire',
       name: '화맥',
       hanja: '火',
       color: '#ff5a36',
-      damageAddPct: 0.1,
-      resonanceMult: 2,
-      desc: '공격력 +10% (화 공명 +20%)'
+      damageMult: 1.25,
+      areaRadiusPct: 0.2,
+      resonanceMult: 1,
+      shortDesc: '최종피해 ×1.25 · 광역 반경 +20%',
+      desc: '주속성 일치 시 발동 · 최종피해 ×1.25 · 광역 반경 +20%'
     },
     earth: {
       id: 'earth',
       name: '토맥',
       hanja: '土',
       color: '#c26d1f',
-      armorShredFlat: 2,
-      areaRadiusPct: 0.12,
-      resonanceMult: 2,
-      desc: '방깎 +2 · 광역/지진 반경 +12% (토 공명 +4 · +24%)'
+      armorShredFlat: 4,
+      armorShredDuration: 3.5,
+      areaRadiusPct: 0.25,
+      resonanceMult: 1,
+      shortDesc: '방깎 +4 · 광역/지진 반경 +25%',
+      desc: '주속성 일치 시 발동 · 방깎 +4 · 광역/지진 반경 +25%'
     }
   };
 
@@ -646,6 +657,7 @@
     metal: {
       id: 'metal',
       tier: 1,
+      primaryElement: 'metal',
       elements: ['metal'],
       name: '금(金) 경금진',
       shortName: '금',
@@ -671,6 +683,7 @@
     wood: {
       id: 'wood',
       tier: 1,
+      primaryElement: 'wood',
       elements: ['wood'],
       name: '목(木) 청목진',
       shortName: '목',
@@ -703,6 +716,7 @@
     water: {
       id: 'water',
       tier: 1,
+      primaryElement: 'water',
       elements: ['water'],
       name: '수(水) 현수진',
       shortName: '수',
@@ -728,6 +742,7 @@
     fire: {
       id: 'fire',
       tier: 1,
+      primaryElement: 'fire',
       elements: ['fire'],
       name: '화(火) 염화진',
       shortName: '화',
@@ -753,6 +768,7 @@
     earth: {
       id: 'earth',
       tier: 1,
+      primaryElement: 'earth',
       elements: ['earth'],
       name: '토(土) 후토진',
       shortName: '토',
@@ -783,6 +799,7 @@
       id: 'fire+metal',
       tier: 2,
       isSignature: true,
+      primaryElement: 'fire',
       elements: ['fire', 'metal'],
       name: '검화(劍火) 진법',
       shortName: '검화',
@@ -811,6 +828,7 @@
       id: 'water+wood',
       tier: 2,
       isSignature: true,
+      primaryElement: 'water',
       elements: ['water', 'wood'],
       name: '빙독(氷毒) 진법',
       shortName: '빙독',
@@ -847,6 +865,7 @@
       id: 'earth+fire',
       tier: 2,
       isSignature: true,
+      primaryElement: 'earth',
       elements: ['earth', 'fire'],
       name: '용암(熔岩) 진법',
       shortName: '용암',
@@ -857,7 +876,7 @@
       color: '#c26d1f',
       secondaryColor: '#ff5a36',
       tertiaryColor: null,
-      glow: 'rgba(255, 90, 54, 0.7)',
+      glow: 'rgba(194, 109, 31, 0.7)',
       cost: BASE_TOWERS.earth.cost + BASE_TOWERS.fire.cost + CONFIG.mergeFeeSignatureT2, // 140
       mergeFee: CONFIG.mergeFeeSignatureT2,
       damage: 32,
@@ -883,12 +902,24 @@
     }
   };
 
-  // Tier 3 신화 진법 4종 (금단 Lv.3 경지 돌파 후 해금 · 융합비 160g · 고유 1기 · 총 상한 입문3/천겁2)
+  // 공용 2성 7쌍 명시적 주속성 테이블 (P1-1: primary/secondary 색상 완전 분리)
+  const GENERIC_PRIMARY_ELEMENTS = {
+    'metal+water': 'metal',
+    'earth+metal': 'metal',
+    'metal+wood': 'wood',
+    'earth+wood': 'wood',
+    'fire+water': 'water',
+    'fire+wood': 'fire',
+    'earth+water': 'earth'
+  };
+
+  // Tier 3 신화 진법 4종 (금단 Lv.3 경지 돌파 후 해금 · 융합비 160g · 고유 1기 · 총 상한 입문3/천겁2, 무한 최대 4기)
   const MYTHIC_COMBOS = {
     'fire+metal+wood': {
       id: 'fire+metal+wood',
       tier: 3,
       isMythic: true,
+      primaryElement: 'fire',
       elements: ['fire', 'metal', 'wood'],
       name: '삼매진화(三昧眞火)',
       shortName: '삼매진화',
@@ -925,6 +956,7 @@
       id: 'metal+water+wood',
       tier: 3,
       isMythic: true,
+      primaryElement: 'water',
       elements: ['metal', 'water', 'wood'],
       name: '태극빙뢰(太極氷雷)',
       shortName: '태극빙뢰',
@@ -969,6 +1001,7 @@
       id: 'earth+fire+water',
       tier: 3,
       isMythic: true,
+      primaryElement: 'earth',
       elements: ['earth', 'fire', 'water'],
       name: '혼원지옥(混元地獄)',
       shortName: '혼원지옥',
@@ -979,7 +1012,7 @@
       color: '#c26d1f',
       secondaryColor: '#ff5a36',
       tertiaryColor: '#60a5fa',
-      glow: 'rgba(255, 100, 60, 0.85)',
+      glow: 'rgba(194, 109, 31, 0.85)',
       cost: 350,
       mergeFee: CONFIG.mergeFeeMythicT3,
       damage: 56,
@@ -1010,6 +1043,7 @@
       id: 'earth+metal+wood',
       tier: 3,
       isMythic: true,
+      primaryElement: 'metal',
       elements: ['earth', 'metal', 'wood'],
       name: '만검귀종(萬劍歸宗)',
       shortName: '만검귀종',
@@ -1079,6 +1113,10 @@
 
         const tA = BASE_TOWERS[pair[0]];
         const tB = BASE_TOWERS[pair[1]];
+        const primaryEl = GENERIC_PRIMARY_ELEMENTS[key] || pair[0];
+        const secondaryEl = pair[0] === primaryEl ? pair[1] : pair[0];
+        const tPrimary = BASE_TOWERS[primaryEl];
+        const tSecondary = BASE_TOWERS[secondaryEl];
         const combinedEffects = tA.effects.map(cloneEffectForGeneric).concat(
           tB.effects.map(cloneEffectForGeneric)
         );
@@ -1088,17 +1126,18 @@
           id: key,
           tier: 2,
           isSignature: false,
+          primaryElement: primaryEl,
           elements: [pair[0], pair[1]],
           name: tA.shortName + tB.shortName + '(' + tA.hanja + tB.hanja + ') 합진',
           shortName: tA.shortName + tB.shortName,
           hanja: tA.hanja + tB.hanja,
-          shape: tA.shape,
-          projectileShape: tA.projectileShape,
-          symbol: tA.symbol + tB.symbol,
-          color: tA.color,
-          secondaryColor: tB.color,
+          shape: tPrimary.shape,
+          projectileShape: tPrimary.projectileShape,
+          symbol: tPrimary.symbol + tSecondary.symbol,
+          color: tPrimary.color,
+          secondaryColor: tSecondary.color,
           tertiaryColor: null,
-          glow: tA.glow,
+          glow: tPrimary.glow,
           cost: tA.cost + tB.cost + CONFIG.mergeFeeGenericT2,
           mergeFee: CONFIG.mergeFeeGenericT2,
           damage: Math.round((tA.damage + tB.damage) * 0.78),
@@ -1339,10 +1378,10 @@
     midboss2: {
       id: 'midboss2',
       name: '천년 요수왕',
-      maxHp: 14500,
+      maxHp: 18000,
       speed: 54,
-      armor: 12,
-      regenPerSec: 20,
+      armor: 13,
+      regenPerSec: 24,
       slowResist: 0.4,
       reward: 130,
       livesCost: 6,
@@ -1354,10 +1393,10 @@
     boss: {
       id: 'boss',
       name: '태고 마존',
-      maxHp: 42000,
+      maxHp: 38000,
       speed: 54,
       armor: 15,
-      regenPerSec: 25,
+      regenPerSec: 24,
       slowResist: 0.5,
       reward: 250,
       livesCost: 15,
@@ -1469,7 +1508,7 @@
       title: '11파 · 마군 진격',
       hint: '3막 개시 · 15파 최종보스 태고 마존의 칭호 2종 예고 확인!',
       clearBonus: 75,
-      scale: { hpMult: 1.25, spdMult: 1.04, armorAdd: 1 },
+      scale: { hpMult: 1.4, spdMult: 1.05, armorAdd: 1 },
       groups: [
         { enemyId: 'general', count: 14, interval: 0.68 },
         { enemyId: 'fox', count: 12, interval: 0.48, delayBefore: 0.6 }
@@ -1480,7 +1519,7 @@
       title: '12파 · 혈염 석괴 대군',
       hint: '대물량 + 중갑 석괴 · 클리어 시 마지막 스토리 기연 유물 #4 획득!',
       clearBonus: 85,
-      scale: { hpMult: 1.45, spdMult: 1.06, armorAdd: 2 },
+      scale: { hpMult: 1.65, spdMult: 1.08, armorAdd: 2 },
       groups: [
         { enemyId: 'swarm', count: 34, interval: 0.34 },
         { enemyId: 'golem', count: 10, interval: 0.8, delayBefore: 0.6 }
@@ -1491,7 +1530,7 @@
       title: '13파 · 철갑 요장 군단',
       hint: '고방어 군단 — 방깎·독·신화 집중 화력으로 돌파하세요',
       clearBonus: 95,
-      scale: { hpMult: 1.7, spdMult: 1.08, armorAdd: 3 },
+      scale: { hpMult: 1.95, spdMult: 1.1, armorAdd: 3 },
       groups: [
         { enemyId: 'armored', count: 16, interval: 0.6 },
         { enemyId: 'general', count: 14, interval: 0.68, delayBefore: 0.6 }
@@ -1502,7 +1541,7 @@
       title: '14파 · 총공세 전야',
       hint: '최종 결전 직전! 화신(Lv.5 · 480g) 돌파로 최종딜과 시너지 상한을 끌어올리세요',
       clearBonus: 110,
-      scale: { hpMult: 2.0, spdMult: 1.1, armorAdd: 4 },
+      scale: { hpMult: 2.3, spdMult: 1.12, armorAdd: 4 },
       groups: [
         { enemyId: 'general', count: 16, interval: 0.64 },
         { enemyId: 'fox', count: 16, interval: 0.45, delayBefore: 0.5 },
@@ -1512,7 +1551,7 @@
     {
       number: 15,
       title: '15파 · [3막 최종보스] 태고 마존',
-      hint: '칭호 2개 보유 · 유출 시 즉시 패배! 격파 시 승리 및 무한모드(16파~) 해금',
+      hint: '칭호 2개 보유 · 유출 시 즉시 패배! 격파 시 승리, 대승(Lv.6+) · 신화 상한 확장 해금',
       clearBonus: 160,
       groups: [
         { enemyId: 'general', count: 8, interval: 0.72 },
@@ -1523,7 +1562,7 @@
   ];
 
   window.GAME_DATA = {
-    version: '0.4.0',
+    version: '0.4.1',
     config: CONFIG,
     realms: REALMS,
     daeseungConfig: DAESEUNG_CONFIG,

@@ -1,11 +1,11 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.4 — 순수 시뮬레이션 엔진 (window.GameEngine)
+ * 선협 오행 진법 디펜스 v0.4.1 — 순수 시뮬레이션 엔진 (window.GameEngine)
  * --------------------------------------------------------------------------
  * - DOM / Canvas 완전 무의존 (Node.js 헤드리스 테스트 가능, schemaVersion: 3)
- * - 롤체식 영석 [경지 돌파] (Lv.1~Lv.6+ 대승 무한), 전장 신화 상한(입문3/천겁2)
- * - 2종 맵(구곡 계곡 / 태극 회오리) 동적 경로 + 오행 영맥(명당) 3칸
+ * - 롤체식 영석 [경지 돌파] (Lv.1~5 화신 · 15파 격파 후 대승 Lv.6+ & 신화/배치 상한 해방)
+ * - 2종 맵(구곡 계곡 / 태극 회오리) 동적 경로 + 외곽 오행 영맥 주속성 공명
  * - 15파 3막 + 무한모드(16파~), 예고 보스 칭호 5종, 돌발 기연·심마 8종, 천겁 재앙 4종
- * - GAME_DATA 불변, maxVfx=80 / maxFloatingTexts=40 / maxHazards=12 FIFO 상한 유지
+ * - 전투 결산(combatStats: 상호 배타 피해 집계 + lastLeak) · FIFO 상한 유지
  * ========================================================================== */
 
 (function () {
@@ -188,12 +188,13 @@
 
   function getMaxTowers(state) {
     if (!state) return DATA.config.maxTowers;
-    return getCurrentRealm(state).maxTowers;
+    return getCurrentRealm(state).maxTowers + (state.endlessMaxTowersBonus || 0);
   }
 
   function getMaxMythics(state) {
     if (!state) return 3;
-    return getCurrentRealm(state).maxMythics;
+    if ((state.realmLevel || 1) < (DATA.config.mythicUnlockRealm || 3)) return 0;
+    return Math.min(4, getCurrentRealm(state).maxMythics + (state.endlessMythicBonus || 0));
   }
 
   function countMythicsOnBoard(state) {
@@ -205,14 +206,57 @@
     return count;
   }
 
-  function breakthroughRealm(state) {
-    if ((state.phase !== 'ready' && state.phase !== 'wave') || state.codexOpen) return false;
+  function canBreakthroughRealm(state) {
+    if (!state) {
+      return { allowed: false, locked: true, canAfford: false, cost: 0, reason: '상태 없음' };
+    }
     const cost = getNextRealmCost(state);
+    if ((state.realmLevel || 1) >= DATA.realms.length && !state.endlessUnlocked) {
+      return {
+        allowed: false,
+        locked: true,
+        canAfford: state.gold >= cost,
+        cost: cost,
+        reason: '15파 격파(무한모드) 후 대승 해금'
+      };
+    }
+    if ((state.phase !== 'ready' && state.phase !== 'wave') || state.codexOpen) {
+      return {
+        allowed: false,
+        locked: false,
+        canAfford: state.gold >= cost,
+        cost: cost,
+        reason: '현재 단계에서는 경지 돌파를 진행할 수 없습니다.'
+      };
+    }
     if (state.gold < cost) {
-      showToast(state, '경지 돌파 영석이 부족합니다. (' + cost + ' 영석 필요)');
+      return {
+        allowed: false,
+        locked: false,
+        canAfford: false,
+        cost: cost,
+        reason: '경지 돌파 영석이 부족합니다. (' + cost + ' 영석 필요)'
+      };
+    }
+    return {
+      allowed: true,
+      locked: false,
+      canAfford: true,
+      cost: cost,
+      reason: ''
+    };
+  }
+
+  function breakthroughRealm(state) {
+    const check = canBreakthroughRealm(state);
+    if (!check.allowed) {
+      if ((state.phase === 'ready' || state.phase === 'wave') && !state.codexOpen && check.reason) {
+        showToast(state, check.reason);
+      }
       return false;
     }
 
+    const cost = check.cost;
     state.gold -= cost;
     state.realmLevel = (state.realmLevel || 1) + 1;
     if (state.realmLevel >= (DATA.config.mythicUnlockRealm || 3)) {
@@ -220,8 +264,9 @@
     }
 
     const realm = getCurrentRealm(state);
+    const maxMythics = getMaxMythics(state);
     if (state.realmLevel === (DATA.config.mythicUnlockRealm || 3)) {
-      showToast(state, '★ 금단(Lv.3) 경지 돌파! Tier 3 신화 융합 해금 (최대 ' + realm.maxMythics + '기)', 3.6);
+      showToast(state, '★ 금단(Lv.3) 경지 돌파! Tier 3 신화 융합 해금 (최대 ' + maxMythics + '기)', 3.6);
     } else {
       showToast(state, '★ ' + realm.name + '(Lv.' + realm.level + ') 경지 돌파! (-' + cost + ' 영석 · ' + realm.desc + ')', 3.4);
     }
@@ -259,18 +304,22 @@
     return null;
   }
 
+  function isTowerResonantWithVein(towerDef, vein) {
+    return Boolean(towerDef && vein && towerDef.primaryElement === vein.element);
+  }
+
   function getTowerVeinBonus(tower, state) {
     const vein = getSpiritVeinAt(state, tower.col, tower.row);
     if (!vein) return null;
     const def = DATA.towers[tower.typeId];
-    const resonant = Boolean(def && def.elements && def.elements.indexOf(vein.element) !== -1);
+    const resonant = isTowerResonantWithVein(def, vein);
     const veinDef = DATA.spiritVeins[vein.element];
     return {
       vein: vein,
       veinDef: veinDef,
       element: vein.element,
       resonant: resonant,
-      mult: resonant ? (veinDef.resonanceMult || 2) : 1
+      mult: resonant ? 1 : 0
     };
   }
 
@@ -476,12 +525,12 @@
    * ------------------------------------------------------------------------ */
   function generateEndlessWave(waveNumber) {
     const k = Math.max(1, waveNumber - DATA.config.storyWaves);
-    const normalHpMult = 2.0 * Math.pow(1.22, k);
-    const normalSpdMult = Math.min(1.42, 1.1 + k * 0.025);
+    const normalHpMult = 2.3 * Math.pow(1.18, k);
+    const normalSpdMult = Math.min(1.42, 1.12 + k * 0.022);
     const normalArmorAdd = 4 + Math.floor(k / 2);
 
-    const bossHpMult = Math.pow(1.22, k);
-    const bossSpdMult = Math.min(1.42, 1.0 + k * 0.025);
+    const bossHpMult = Math.pow(1.16, k);
+    const bossSpdMult = Math.min(1.42, 1.0 + k * 0.022);
     const bossArmorAdd = Math.floor(k / 2);
 
     const isBossWave = k % DATA.config.endlessBossInterval === 0;
@@ -813,6 +862,11 @@
       codexOpen: false,
       pausedBeforeCodex: false,
       endlessMode: false,
+      endlessUnlocked: false,
+      endlessMythicBonus: 0,
+      endlessMaxTowersBonus: 0,
+      lastUnlockNotice: '',
+      pendingUnlockBanner: '',
       defeatReason: null,
       speedMult: 1,
       gold: DATA.config.startingGold,
@@ -824,6 +878,12 @@
       selectedShopSlot: null,
       selectedTowerId: null,
       nextEntityId: 1,
+      combatStats: {
+        totalDamage: 0,
+        byTowerType: {},
+        bySynergy: {},
+        lastLeak: null
+      },
       shop: {
         slots: [],
         rerollCount: 0,
@@ -860,7 +920,7 @@
       vfx: [],
       floatingTexts: [],
       spawnQueue: [],
-      toastMessage: '맵·난이도를 고르고 오행 영맥(명당)에 진법을 배치한 뒤 1파를 시작하세요!',
+      toastMessage: '맵·난이도를 고르고 주속성이 일치하는 오행 영맥에 진법을 배치한 뒤 1파를 시작하세요!',
       toastTimer: 4.5
     };
 
@@ -939,31 +999,44 @@
       return def.elements && def.elements.indexOf(el) !== -1;
     };
 
-    let veinDmgAddPct = 0;
-    let veinSpdAddPct = 0;
-    let veinRangeFlat = 0;
-    let veinDotAddPct = 0;
+    let metalVeinSpdAddPct = 0;
+    let metalVeinCritAdd = 0;
+    let metalVeinCritBaseMult = 2.0;
+    let woodVeinDotMult = 1;
+    let woodVeinKillGold = 0;
+    let waterVeinRangeFlat = 0;
+    let fireVeinDmgMult = 1;
+    let fireVeinAreaPct = 0;
     let earthVeinShredBonus = 0;
+    let earthVeinShredDuration = 3.5;
     let earthVeinAreaPct = 0;
 
-    if (veinBonus) {
+    if (veinBonus && veinBonus.resonant && veinBonus.mult > 0) {
       const vd = veinBonus.veinDef;
-      const vm = veinBonus.mult;
-      if (veinBonus.element === 'fire') veinDmgAddPct = (vd.damageAddPct || 0) * vm;
-      else if (veinBonus.element === 'metal') veinSpdAddPct = (vd.attackSpeedAddPct || 0) * vm;
-      else if (veinBonus.element === 'water') veinRangeFlat = (vd.rangeFlat || 0) * vm;
-      else if (veinBonus.element === 'wood') veinDotAddPct = (vd.dotTickAddPct || 0) * vm;
-      else if (veinBonus.element === 'earth') {
-        earthVeinShredBonus = (vd.armorShredFlat || 0) * vm;
-        earthVeinAreaPct = (vd.areaRadiusPct || 0) * vm;
+      if (veinBonus.element === 'metal') {
+        metalVeinSpdAddPct = vd.attackSpeedAddPct || 0.25;
+        metalVeinCritAdd = vd.critChanceAdd || 0.15;
+        metalVeinCritBaseMult = vd.critBaseMultiplier || 2.0;
+      } else if (veinBonus.element === 'wood') {
+        woodVeinDotMult = vd.dotTickMult || 1.35;
+        woodVeinKillGold = vd.killBonusGold || 2;
+      } else if (veinBonus.element === 'water') {
+        waterVeinRangeFlat = vd.rangeFlat || 60;
+      } else if (veinBonus.element === 'fire') {
+        fireVeinDmgMult = vd.damageMult || 1.25;
+        fireVeinAreaPct = vd.areaRadiusPct || 0.2;
+      } else if (veinBonus.element === 'earth') {
+        earthVeinShredBonus = vd.armorShredFlat || 4;
+        earthVeinShredDuration = vd.armorShredDuration || 3.5;
+        earthVeinAreaPct = vd.areaRadiusPct || 0.25;
       }
     }
 
-    const dmgAddPct = (mods.damageAddPct || 0) + (realm.dmgAddPct || 0) + veinDmgAddPct;
-    const dmgMult = (mods.damageMultFactor || 1) * (realm.dmgMult || 1);
+    const dmgAddPct = (mods.damageAddPct || 0) + (realm.dmgAddPct || 0);
+    const dmgMult = (mods.damageMultFactor || 1) * (realm.dmgMult || 1) * fireVeinDmgMult;
     const damage = Math.max(1, Math.round(def.damage * (1 + dmgAddPct) * dmgMult));
 
-    const spdAddPct = (mods.attackSpeedAddPct || 0) + veinSpdAddPct;
+    const spdAddPct = (mods.attackSpeedAddPct || 0) + metalVeinSpdAddPct;
     let rawAttackSpeed = Math.min(DATA.config.maxAttackSpeed, def.attackSpeed * (1 + spdAddPct));
     if (tower.debuffedByAura) {
       rawAttackSpeed *= DATA.bossAffixes.aura.attackSpeedMult;
@@ -971,7 +1044,7 @@
     const attackSpeed = Math.max(0.1, Number(rawAttackSpeed.toFixed(3)));
 
     const minRange = DATA.config.minRange || 90;
-    const range = Math.max(minRange, Math.min(DATA.config.maxRange, Math.round(def.range + (mods.rangeFlat || 0) + veinRangeFlat)));
+    const range = Math.max(minRange, Math.min(DATA.config.maxRange, Math.round(def.range + (mods.rangeFlat || 0) + waterVeinRangeFlat)));
     const projectileSpeed = Math.round(def.projectileSpeed * (1 + (mods.projectileSpeedPct || 0)));
 
     const metalTier = hasElement('metal') ? syn.tiers.metal : 0;
@@ -987,28 +1060,68 @@
     const critMultAdd = mods.critMultAdd || 0;
     const realmSynBonus = realm.synergyBonus || 0;
 
-    const effects = [];
+    let hasCrit = false;
+    let hasArmorShred = false;
+    const workingEffects = [];
     for (let i = 0; i < def.effects.length; i++) {
-      const eff = Object.assign({}, def.effects[i]);
+      const copy = Object.assign({}, def.effects[i]);
+      if (copy.type === 'crit') hasCrit = true;
+      if (copy.type === 'armorShred') hasArmorShred = true;
+      workingEffects.push(copy);
+    }
+
+    // P2-1: 금맥 공명 치명타 (+15%): 기존 crit 가산 또는 신규 crit 생성 후 표준 루프(metalCritBonus 상한 0.85, critMultAdd) 일관 적용
+    if (metalVeinCritAdd > 0) {
+      if (hasCrit) {
+        for (let i = 0; i < workingEffects.length; i++) {
+          if (workingEffects[i].type === 'crit') {
+            workingEffects[i].chance += metalVeinCritAdd;
+          }
+        }
+      } else {
+        workingEffects.push({
+          type: 'crit',
+          chance: metalVeinCritAdd,
+          multiplier: metalVeinCritBaseMult
+        });
+      }
+    }
+
+    // 토맥 공명: 기존 armorShred가 없으면 신규 armorShred(4, 3.5초) 부여
+    if (earthVeinShredBonus > 0 && !hasArmorShred) {
+      workingEffects.push({
+        type: 'armorShred',
+        amount: earthVeinShredBonus,
+        duration: earthVeinShredDuration
+      });
+    }
+
+    const effects = [];
+    for (let i = 0; i < workingEffects.length; i++) {
+      const eff = workingEffects[i];
       if (eff.type === 'crit') {
         eff.chance = Math.min(0.85, Number((eff.chance + metalCritBonus).toFixed(3)));
         if (critMultAdd > 0) {
           eff.multiplier = Number((eff.multiplier + critMultAdd).toFixed(3));
         }
       } else if (eff.type === 'poison') {
-        eff.tickDamage = Math.max(1, Math.round(eff.tickDamage * (1 + dmgAddPct + woodTickBonus + veinDotAddPct) * dmgMult));
+        eff.tickDamage = Math.max(1, Math.round(eff.tickDamage * (1 + dmgAddPct + woodTickBonus) * dmgMult * woodVeinDotMult));
+        if (woodVeinKillGold > 0) {
+          eff.woodVeinKillBonus = true;
+        }
       } else if (eff.type === 'hazard') {
-        eff.tickDamage = Math.max(1, Math.round(eff.tickDamage * (1 + dmgAddPct + veinDotAddPct) * dmgMult));
-        if (earthVeinAreaPct > 0) {
-          eff.radius = Math.round(eff.radius * (1 + earthVeinAreaPct));
+        eff.tickDamage = Math.max(1, Math.round(eff.tickDamage * (1 + dmgAddPct) * dmgMult * woodVeinDotMult));
+        const hazardAreaPct = fireVeinAreaPct + earthVeinAreaPct;
+        if (hazardAreaPct > 0) {
+          eff.radius = Math.round(eff.radius * (1 + hazardAreaPct));
         }
         if (earthVeinShredBonus > 0 && eff.armorShredAmount > 0) {
           eff.armorShredAmount += earthVeinShredBonus;
         }
       } else if (eff.type === 'splash') {
-        eff.radius = Math.round(eff.radius * (1 + fireRadiusBonus + earthVeinAreaPct));
+        eff.radius = Math.round(eff.radius * (1 + fireRadiusBonus + fireVeinAreaPct + earthVeinAreaPct));
       } else if (eff.type === 'armorShred') {
-        if (earthVeinShredBonus > 0) {
+        if (hasArmorShred && earthVeinShredBonus > 0) {
           eff.amount += earthVeinShredBonus;
         }
       } else if (eff.type === 'execute') {
@@ -1025,12 +1138,13 @@
       effects: effects,
       earthVeinShredBonus: earthVeinShredBonus,
       earthVeinAreaPct: earthVeinAreaPct,
+      woodVeinResonant: woodVeinKillGold > 0,
       veinBonus: veinBonus
     };
   }
 
   /* ------------------------------------------------------------------------
-   * 10. 재료 흡수 융합 (영맥 밖 재료 우선 흡수 + 3조건 신화 가드)
+   * 10. 재료 흡수 융합 (영맥 밖 > 비공명 영맥 > 공명 영맥 우선 흡수 + 3조건 신화 가드)
    * ------------------------------------------------------------------------ */
   function findIngredientTower(state, excludeTowerId, elementId) {
     const matches = [];
@@ -1041,10 +1155,15 @@
       }
     }
     if (matches.length === 0) return null;
+    const veinPriority = function (t) {
+      const vb = getTowerVeinBonus(t, state);
+      if (!vb) return 0; // 영맥 밖 최우선
+      return vb.resonant ? 2 : 1; // 비공명 영맥 > 공명 영맥
+    };
     matches.sort(function (a, b) {
-      const onVeinA = Boolean(getSpiritVeinAt(state, a.col, a.row));
-      const onVeinB = Boolean(getSpiritVeinAt(state, b.col, b.row));
-      if (onVeinA !== onVeinB) return onVeinA ? 1 : -1; // 영맥 타일 밖 1성 재료 우선 흡수
+      const pA = veinPriority(a);
+      const pB = veinPriority(b);
+      if (pA !== pB) return pA - pB;
       if (a.investedGold !== b.investedGold) return a.investedGold - b.investedGold;
       return b.id - a.id; // 가장 최근 배치된 Tier 1 우선 흡수
     });
@@ -1317,6 +1436,7 @@
     state.pendingChoices = [];
     state.choiceRerollRemaining = 0;
     state.justUnlockedMythic = false;
+    state.pendingUnlockBanner = '';
     state.phase = state.returnPhase || 'ready';
     state.paused = state.pausedBeforeModal;
     showToast(state, '기연 획득: ' + card.title);
@@ -1635,9 +1755,9 @@
     addRingVfx(state, pos.x, pos.y, 30, def.color, 0.34);
     if (veinBonus) {
       const label = veinBonus.resonant
-        ? veinBonus.veinDef.name + ' 2배 공명!'
-        : veinBonus.veinDef.name + ' 배치!';
-      pushFloatingText(state, pos.x, pos.y - 18, label, veinBonus.veinDef.color, veinBonus.resonant ? 1.1 : 0.95);
+        ? '✦ ' + veinBonus.veinDef.name + ' 공명!'
+        : veinBonus.veinDef.name + ' 미공명';
+      pushFloatingText(state, pos.x, pos.y - 18, label, veinBonus.resonant ? veinBonus.veinDef.color : '#94a3b8', veinBonus.resonant ? 1.1 : 0.9);
       showToast(state, def.name + ' 배치 완료 (' + label + ' · -' + slot.cost + ' 영석)');
     } else {
       showToast(state, def.name + ' 배치 완료 (-' + slot.cost + ' 영석)');
@@ -1870,7 +1990,7 @@
     return true;
   }
 
-  function applyStatusEffect(enemy, eff, sourceTowerId) {
+  function applyStatusEffect(enemy, eff, sourceTowerId, sourceTowerTypeId) {
     if (enemy.dead) return;
     if (eff.type === 'poison') {
       const existing = enemy.statuses.poison;
@@ -1883,15 +2003,21 @@
           ignoreArmor: eff.ignoreArmor !== false,
           deathBonusGold: eff.deathBonusGold || 0,
           bonusVsSlowed: eff.bonusVsSlowed || 0,
-          sourceTowerId: sourceTowerId
+          woodVeinKillBonus: Boolean(eff.woodVeinKillBonus),
+          sourceTowerId: sourceTowerId,
+          sourceTowerTypeId: sourceTowerTypeId || null
         };
       } else {
         existing.remaining = Math.max(existing.remaining, eff.duration);
         existing.deathBonusGold = Math.max(existing.deathBonusGold, eff.deathBonusGold || 0);
         existing.bonusVsSlowed = Math.max(existing.bonusVsSlowed || 0, eff.bonusVsSlowed || 0);
+        existing.woodVeinKillBonus = Boolean(existing.woodVeinKillBonus || eff.woodVeinKillBonus);
         if (eff.tickDamage >= existing.tickDamage) {
           existing.tickDamage = eff.tickDamage;
           existing.sourceTowerId = sourceTowerId;
+          if (sourceTowerTypeId) existing.sourceTowerTypeId = sourceTowerTypeId;
+        } else if (!existing.sourceTowerTypeId && sourceTowerTypeId) {
+          existing.sourceTowerTypeId = sourceTowerTypeId;
         }
       }
     } else if (eff.type === 'burn') {
@@ -1935,11 +2061,11 @@
     }
   }
 
-  function applyStatusList(enemy, effects, sourceTowerId) {
+  function applyStatusList(enemy, effects, sourceTowerId, sourceTowerTypeId) {
     for (let i = 0; i < effects.length; i++) {
       const t = effects[i].type;
       if (t === 'poison' || t === 'slow' || t === 'armorShred' || t === 'burn') {
-        applyStatusEffect(enemy, effects[i], sourceTowerId);
+        applyStatusEffect(enemy, effects[i], sourceTowerId, sourceTowerTypeId);
       }
     }
   }
@@ -1965,22 +2091,42 @@
 
     // 보호막 우선 차감 (ignoreArmor도 보호막을 먼저 깎음 — 방어력만 무시)
     let remainingDmg = finalDmg;
+    let shieldDmg = 0;
+    let hpDmg = 0;
     if (enemy.shield > 0) {
-      const absorbed = Math.min(enemy.shield, remainingDmg);
-      enemy.shield -= absorbed;
-      remainingDmg -= absorbed;
+      shieldDmg = Math.min(enemy.shield, remainingDmg);
+      enemy.shield -= shieldDmg;
+      remainingDmg -= shieldDmg;
     }
     if (remainingDmg > 0) {
+      hpDmg = Math.min(Math.max(0, enemy.hp), remainingDmg);
       enemy.hp -= remainingDmg;
     }
 
+    const actual = shieldDmg + hpDmg;
+
     if (o.sourceTower) {
-      o.sourceTower.totalDamage += finalDmg;
+      o.sourceTower.totalDamage += actual;
+    }
+
+    // P1-3: combatStats 상호 배타 누적 (actual = shieldDmg + hpDmg)
+    if (state.combatStats && actual > 0) {
+      if (o.sourceSynergyId) {
+        const sid = o.sourceSynergyId;
+        state.combatStats.totalDamage += actual;
+        state.combatStats.bySynergy[sid] = (state.combatStats.bySynergy[sid] || 0) + actual;
+      } else {
+        const tid = o.sourceTowerTypeId || (o.sourceTower ? o.sourceTower.typeId : null);
+        state.combatStats.totalDamage += actual;
+        if (tid) {
+          state.combatStats.byTowerType[tid] = (state.combatStats.byTowerType[tid] || 0) + actual;
+        }
+      }
     }
 
     if (enemy.hp <= 0) {
       onEnemyKilled(state, enemy, o.sourceTower || null, o);
-      return finalDmg;
+      return actual;
     }
 
     // [철갑] 보호막 1회 발동 (HP <= 50% 최초 도달)
@@ -2005,7 +2151,7 @@
       }
     }
 
-    return finalDmg;
+    return actual;
   }
 
   function clearTowerAuraDebuffs(state) {
@@ -2038,17 +2184,34 @@
       updateBossAuras(state);
     }
 
-    const bonusGold = enemy.statuses.poison ? (enemy.statuses.poison.deathBonusGold || 0) : 0;
+    // P1-2: 목맥 공명 +2g 적 1기당 최대 단 1회 지급 (천겁 goldMult 미감산)
+    const isDirectTowerKill = !(opts && opts.sourceSynergyId);
+    let isSourceWoodResonant = isDirectTowerKill && Boolean(opts && opts.woodVeinResonant);
+    if (!isSourceWoodResonant && isDirectTowerKill && sourceTower) {
+      const vb = getTowerVeinBonus(sourceTower, state);
+      if (vb && vb.resonant && vb.element === 'wood') {
+        isSourceWoodResonant = true;
+      }
+    }
+    const poison = enemy.statuses.poison;
+    const bonusGold = poison ? (poison.deathBonusGold || 0) : 0;
+    const woodVeinGold = (isSourceWoodResonant || Boolean(poison && poison.woodVeinKillBonus))
+      ? (DATA.spiritVeins.wood.killBonusGold || 2)
+      : 0;
     const killBonus = state.globalMods.killGoldBonus || 0;
-    const totalGold = enemy.reward + bonusGold + killBonus;
+    const totalGold = enemy.reward + bonusGold + woodVeinGold + killBonus;
     state.gold += totalGold;
 
     if (sourceTower) {
       sourceTower.kills += 1;
     }
 
-    if (bonusGold > 0) {
+    if (bonusGold > 0 && woodVeinGold > 0) {
+      pushFloatingText(state, enemy.x, enemy.y - 14, '+' + totalGold + ' (독+' + bonusGold + '·목맥+' + woodVeinGold + ')', '#2dd4bf');
+    } else if (bonusGold > 0) {
       pushFloatingText(state, enemy.x, enemy.y - 14, '+' + totalGold + ' (독+' + bonusGold + ')', '#2dd4bf');
+    } else if (woodVeinGold > 0) {
+      pushFloatingText(state, enemy.x, enemy.y - 14, '+' + totalGold + ' (목맥+' + woodVeinGold + ')', '#2dd4bf');
     } else {
       pushFloatingText(state, enemy.x, enemy.y - 10, '+' + totalGold, '#fef08a');
     }
@@ -2064,7 +2227,7 @@
     // 스냅샷 루프로 분열 소환 쫄 즉시 피격 방지
     const enemySnap = state.enemies.slice();
 
-    // 목(2/4) 역병: 독 상태 적 사망 시 독안개 폭발 + 주변 독 전염
+    // 목(2/4) 역병: 독 상태 적 사망 시 독안개 폭발 + 주변 독 전염 (전염 독은 woodVeinKillBonus: false)
     if (enemy.statuses.poison && syn.tiers.wood >= 2) {
       const tierCfg = DATA.globalSynergies.wood.tiers[syn.tiers.wood];
       const baseBurst = getScaledSynergyValue(tierCfg.burstDamage, state.currentWave);
@@ -2084,11 +2247,13 @@
             duration: 2.6,
             ignoreArmor: true,
             deathBonusGold: srcPoison.deathBonusGold,
-            bonusVsSlowed: srcPoison.bonusVsSlowed
-          }, srcPoison.sourceTowerId);
+            bonusVsSlowed: srcPoison.bonusVsSlowed,
+            woodVeinKillBonus: false
+          }, srcPoison.sourceTowerId, srcPoison.sourceTowerTypeId);
           applyDamage(state, other, burstDmg, {
             ignoreArmor: true,
             sourceTower: sourceTower,
+            sourceSynergyId: 'wood',
             sourceType: 'proc',
             depth: depth + 1
           });
@@ -2110,6 +2275,7 @@
           applyDamage(state, other, blastDmg, {
             ignoreArmor: false,
             sourceTower: sourceTower,
+            sourceSynergyId: 'fire',
             sourceType: 'proc',
             depth: depth + 1
           });
@@ -2201,18 +2367,25 @@
       effects: stats.effects,
       earthVeinShredBonus: stats.earthVeinShredBonus || 0,
       earthVeinAreaPct: stats.earthVeinAreaPct || 0,
+      woodVeinResonant: Boolean(stats.woodVeinResonant),
       shotIndex: tower.shotCount
     });
   }
 
-  function spawnOrRefreshHazard(state, x, y, hazardEff, towerId) {
+  function spawnOrRefreshHazard(state, x, y, hazardEff, towerId, towerTypeId) {
     const maxStacks = DATA.config.maxHazardStacks || 3;
     for (let i = 0; i < state.hazards.length; i++) {
       const h = state.hazards[i];
       if (Math.hypot(h.x - x, h.y - y) <= h.radius * 0.72) {
         h.remaining = Math.max(h.remaining, hazardEff.duration);
         h.stacks = Math.min(maxStacks, (h.stacks || 1) + 1);
-        h.tickDamage = Math.max(h.tickDamage, hazardEff.tickDamage);
+        if (hazardEff.tickDamage >= h.tickDamage) {
+          h.tickDamage = hazardEff.tickDamage;
+          h.sourceTowerId = towerId;
+          if (towerTypeId) h.sourceTowerTypeId = towerTypeId;
+        } else if (!h.sourceTowerTypeId && towerTypeId) {
+          h.sourceTowerTypeId = towerTypeId;
+        }
         h.radius = Math.max(h.radius, hazardEff.radius);
         if (hazardEff.armorShredAmount) {
           h.armorShredAmount = Math.max(h.armorShredAmount || 0, hazardEff.armorShredAmount);
@@ -2240,7 +2413,8 @@
       slowRatio: hazardEff.slowRatio || 0,
       slowDuration: hazardEff.slowDuration || 0,
       stacks: 1,
-      sourceTowerId: towerId
+      sourceTowerId: towerId,
+      sourceTowerTypeId: towerTypeId || null
     });
 
     while (state.hazards.length > DATA.config.maxHazards) {
@@ -2299,7 +2473,7 @@
         if (!isPrimary && d > splashEff.radius) continue;
 
         if (isPrimary || splashEff.spreadStatuses !== false) {
-          applyStatusList(e, proj.effects, proj.towerId);
+          applyStatusList(e, proj.effects, proj.towerId, proj.towerTypeId);
         }
         if (fireCfg) {
           const baseBurn = getScaledSynergyValue(fireCfg.burnTickDamage, state.currentWave);
@@ -2307,13 +2481,15 @@
             type: 'burn',
             tickDamage: Math.round(baseBurn * fixedProcMult),
             duration: fireCfg.burnDuration
-          }, proj.towerId);
+          }, proj.towerId, proj.towerTypeId);
         }
 
         const dmg = isPrimary ? baseDmg : Math.round(baseDmg * splashEff.ratio);
         applyDamage(state, e, dmg, {
           ignoreArmor: false,
           sourceTower: tower,
+          sourceTowerTypeId: proj.towerTypeId,
+          woodVeinResonant: proj.woodVeinResonant,
           sourceType: isPrimary ? 'primary' : 'proc',
           depth: 0,
           isCrit: isCrit
@@ -2323,7 +2499,7 @@
         pushFloatingText(state, impactX, impactY - 18, '치명 폭발!', '#fef08a', 1.0);
       }
     } else if (primaryTarget && !primaryTarget.dead) {
-      applyStatusList(primaryTarget, proj.effects, proj.towerId);
+      applyStatusList(primaryTarget, proj.effects, proj.towerId, proj.towerTypeId);
       if (hasEl('fire') && syn.tiers.fire >= 2) {
         const fireCfg = DATA.globalSynergies.fire.tiers[syn.tiers.fire];
         const baseBurn = getScaledSynergyValue(fireCfg.burnTickDamage, state.currentWave);
@@ -2331,7 +2507,7 @@
           type: 'burn',
           tickDamage: Math.round(baseBurn * fixedProcMult),
           duration: fireCfg.burnDuration
-        }, proj.towerId);
+        }, proj.towerId, proj.towerTypeId);
       }
       let singleDmg = baseDmg;
       if (executeEff) {
@@ -2342,6 +2518,8 @@
       applyDamage(state, primaryTarget, singleDmg, {
         ignoreArmor: false,
         sourceTower: tower,
+        sourceTowerTypeId: proj.towerTypeId,
+        woodVeinResonant: proj.woodVeinResonant,
         sourceType: 'primary',
         depth: 0,
         isCrit: isCrit
@@ -2353,7 +2531,7 @@
 
     // 2) 용암 / 혼원지옥 장판 생성
     if (hazardEff) {
-      spawnOrRefreshHazard(state, impactX, impactY, hazardEff, proj.towerId);
+      spawnOrRefreshHazard(state, impactX, impactY, hazardEff, proj.towerId, proj.towerTypeId);
     }
 
     // 3) 태극빙뢰 고유 연쇄 빙뢰 (applyStatusList 호출 전 기존 둔화 여부 wasSlowed 먼저 캡처)
@@ -2375,7 +2553,7 @@
         const e = targets[i].enemy;
         if (e.dead) continue;
         const wasSlowed = Boolean(e.statuses.slow);
-        applyStatusList(e, proj.effects, proj.towerId);
+        applyStatusList(e, proj.effects, proj.towerId, proj.towerTypeId);
         let chainDmg = Math.round(baseDmg * chainEff.ratio);
         if (chainEff.bonusVsSlowed && wasSlowed) {
           chainDmg = Math.round(chainDmg * (1 + chainEff.bonusVsSlowed));
@@ -2384,6 +2562,8 @@
         applyDamage(state, e, chainDmg, {
           ignoreArmor: false,
           sourceTower: tower,
+          sourceTowerTypeId: proj.towerTypeId,
+          woodVeinResonant: proj.woodVeinResonant,
           sourceType: 'proc',
           depth: 0
         });
@@ -2414,6 +2594,7 @@
         applyDamage(state, e, slashDmg, {
           ignoreArmor: false,
           sourceTower: tower,
+          sourceSynergyId: 'metal',
           sourceType: 'proc',
           depth: 0
         });
@@ -2437,6 +2618,7 @@
         applyDamage(state, primaryTarget, shatterDmg, {
           ignoreArmor: true,
           sourceTower: tower,
+          sourceSynergyId: 'water',
           sourceType: 'proc',
           depth: 0
         });
@@ -2459,12 +2641,13 @@
           const e = enemySnap[i];
           if (e.dead) continue;
           if (Math.hypot(e.x - impactX, e.y - impactY) > quakeRadius) continue;
-          applyStatusEffect(e, { type: 'armorShred', amount: shredAmount, duration: cfg.shredDuration }, proj.towerId);
+          applyStatusEffect(e, { type: 'armorShred', amount: shredAmount, duration: cfg.shredDuration }, proj.towerId, proj.towerTypeId);
           applyHardCC(e, 'stun', cfg.stunDuration);
           if (quakeDmg > 0) {
             applyDamage(state, e, quakeDmg, {
               ignoreArmor: false,
               sourceTower: tower,
+              sourceSynergyId: 'earth',
               sourceType: 'proc',
               depth: 0
             });
@@ -2473,7 +2656,7 @@
       }
     }
 
-    // 7) [전역 시너지] 오행조화(5) — 고정 피해 시너지 (fixedProcMult 적용)
+    // 7) [전역 시너지] 오행조화(5) — 고정 피해 시너지 (fixedProcMult 적용, sourceSynergyId: 'harmony')
     if (syn.tiers.harmony >= 5) {
       const cfg = DATA.globalSynergies.harmony.tiers[5];
       if (Math.random() < cfg.procChance) {
@@ -2488,6 +2671,7 @@
             applyDamage(state, e, boltDmg, {
               ignoreArmor: true,
               sourceTower: tower,
+              sourceSynergyId: 'harmony',
               sourceType: 'proc',
               depth: 0
             });
@@ -2596,14 +2780,15 @@
           if (e.dead) continue;
           if (Math.hypot(e.x - h.x, e.y - h.y) <= h.radius + e.radius * 0.4) {
             if (h.armorShredAmount > 0) {
-              applyStatusEffect(e, { type: 'armorShred', amount: h.armorShredAmount, duration: h.armorShredDuration }, h.sourceTowerId);
+              applyStatusEffect(e, { type: 'armorShred', amount: h.armorShredAmount, duration: h.armorShredDuration }, h.sourceTowerId, h.sourceTowerTypeId);
             }
             if (h.slowRatio > 0) {
-              applyStatusEffect(e, { type: 'slow', ratio: h.slowRatio, duration: h.slowDuration }, h.sourceTowerId);
+              applyStatusEffect(e, { type: 'slow', ratio: h.slowRatio, duration: h.slowDuration }, h.sourceTowerId, h.sourceTowerTypeId);
             }
             applyDamage(state, e, tickDmg, {
               ignoreArmor: false,
               sourceTower: srcTower,
+              sourceTowerTypeId: h.sourceTowerTypeId || (srcTower ? srcTower.typeId : null),
               sourceType: 'hazard',
               depth: 0
             });
@@ -2644,6 +2829,7 @@
           applyDamage(state, e, tickDmg, {
             ignoreArmor: ps.ignoreArmor,
             sourceTower: srcTower,
+            sourceTowerTypeId: ps.sourceTowerTypeId || (srcTower ? srcTower.typeId : null),
             sourceType: 'dot',
             depth: 0
           });
@@ -2654,7 +2840,7 @@
       }
       if (e.dead) continue;
 
-      // 2) 화상 틱
+      // 2) 화상 틱 (P1-3: 화 시너지 피해로 귀속)
       if (e.statuses.burn) {
         const bs = e.statuses.burn;
         bs.remaining -= dt;
@@ -2665,6 +2851,7 @@
           applyDamage(state, e, bs.tickDamage, {
             ignoreArmor: true,
             sourceTower: srcTower,
+            sourceSynergyId: 'fire',
             sourceType: 'dot',
             depth: 0
           });
@@ -2743,11 +2930,24 @@
         e.y = pos.y;
       }
 
-      // 7) 출구 도달 (최종보스/무한보스 유출 시 남은 생명과 무관하게 즉시 패배!)
+      // 7) 출구 도달 (최종보스/무한보스 유출 시 남은 생명과 무관하게 즉시 패배! P1-3: lives=0 직전 livesLost 캡처)
       if (e.progress >= pathData.totalLength) {
         e.dead = true;
         e.reachedExit = true;
+        const prevLives = state.lives;
         if (e.instantDefeatOnLeak) {
+          const livesLost = prevLives;
+          if (state.combatStats) {
+            state.combatStats.lastLeak = {
+              wave: state.currentWave,
+              enemyId: e.typeId,
+              enemyName: e.name,
+              affixes: e.affixes ? e.affixes.slice() : [],
+              curseId: state.difficulty === 'hard' ? (state.activeCurse || null) : null,
+              livesLost: livesLost,
+              instantDefeat: true
+            };
+          }
           state.lives = 0;
           state.defeatReason = 'boss_leaked';
           state.phase = 'gameover';
@@ -2756,7 +2956,19 @@
           showToast(state, e.name + ' 돌파! 수련처가 함락되었습니다.', 5.0);
           return;
         }
-        state.lives = Math.max(0, state.lives - e.livesCost);
+        const livesLost = Math.min(prevLives, e.livesCost);
+        state.lives = Math.max(0, prevLives - e.livesCost);
+        if (state.combatStats) {
+          state.combatStats.lastLeak = {
+            wave: state.currentWave,
+            enemyId: e.typeId,
+            enemyName: e.name,
+            affixes: e.affixes ? e.affixes.slice() : [],
+            curseId: state.difficulty === 'hard' ? (state.activeCurse || null) : null,
+            livesLost: livesLost,
+            instantDefeat: false
+          };
+        }
         pushFloatingText(state, e.x - 16, e.y - 12, '-' + e.livesCost + ' 생명', '#f43f5e', 1.05);
         if (state.lives <= 0) {
           state.defeatReason = 'lives_zero';
@@ -2822,12 +3034,22 @@
     refreshShop(state, true, true);
 
     if (!state.endlessMode && state.currentWave === DATA.config.storyWaves) {
+      // P1-4: victory 전이 직전 대승 해금 + 신화 상한 +1 해방
+      state.endlessUnlocked = true;
+      const prevMaxMythics = getMaxMythics(state);
+      state.endlessMythicBonus = (state.endlessMythicBonus || 0) + 1;
+      const nextMaxMythics = getMaxMythics(state);
+      const unlockNotice = nextMaxMythics > prevMaxMythics
+        ? '★ 대승(Lv.6+) 경지 해금 · 신화 상한 ' + prevMaxMythics + '→' + nextMaxMythics + '기 확장!'
+        : '★ 대승(Lv.6+) 경지 해금 · 신화 상한 +1 확장!';
+      state.lastUnlockNotice = unlockNotice;
+
       state.phase = 'victory';
       state.selectedShopSlot = null;
       const msg = contractSummary
-        ? '태고 마존 격파! ' + contractSummary + ' · 무한 수련 모드가 해금되었습니다.'
-        : '태고 마존 격파! 무한 수련 모드(16파~)가 해금되었습니다.';
-      showToast(state, msg, 5.0);
+        ? '태고 마존 격파! ' + contractSummary + ' · ' + unlockNotice
+        : '태고 마존 격파! ' + unlockNotice;
+      showToast(state, msg, 5.2);
       return;
     }
 
@@ -2835,15 +3057,33 @@
       ? DATA.config.relicWaveNumbers.indexOf(state.currentWave) !== -1
       : ((state.currentWave - DATA.config.storyWaves) % DATA.config.endlessBossInterval === 0);
 
-    // 무한 보스 격파 직후 다음 무한 보스(3파 뒤) 칭호 2개 선추첨
+    let endlessUnlockText = '';
+    // 무한 보스 격파 직후: 다음 무한 보스 칭호 선추첨 + 신화 상한(max 4) 또는 배치 상한(+1, max +4) 해방 (openRelicModal 직전)
     if (state.endlessMode && isRelicWave) {
       ensureEndlessBossSchedule(state, state.currentWave + DATA.config.endlessBossInterval);
+      const curMaxMythics = getMaxMythics(state);
+      if (curMaxMythics < 4) {
+        state.endlessMythicBonus = (state.endlessMythicBonus || 0) + 1;
+        const newMaxMythics = getMaxMythics(state);
+        endlessUnlockText = newMaxMythics > curMaxMythics
+          ? '★ ' + state.currentWave + '파 무한 보스 격파: 신화 상한 ' + curMaxMythics + '→' + newMaxMythics + '기 해방!'
+          : '★ ' + state.currentWave + '파 무한 보스 격파: 신화 상한 +1 해방!';
+        state.lastUnlockNotice = endlessUnlockText;
+      } else if ((state.endlessMaxTowersBonus || 0) < 4) {
+        const prevMaxTowers = getMaxTowers(state);
+        state.endlessMaxTowersBonus = Math.min(4, (state.endlessMaxTowersBonus || 0) + 1);
+        const newMaxTowers = getMaxTowers(state);
+        endlessUnlockText = '★ ' + state.currentWave + '파 무한 보스 격파: 배치 상한 ' + prevMaxTowers + '→' + newMaxTowers + '기 확장!';
+        state.lastUnlockNotice = endlessUnlockText;
+      }
+      state.pendingUnlockBanner = endlessUnlockText;
     }
 
     const suffix = contractSummary ? ' · ' + contractSummary : '';
+    const unlockSuffix = endlessUnlockText ? ' · ' + endlessUnlockText : '';
 
     if (isRelicWave) {
-      showToast(state, state.currentWave + '파 돌파! (+' + bonus + ' 영석' + suffix + ' · 기연 유물 선택)', 3.6);
+      showToast(state, state.currentWave + '파 돌파! (+' + bonus + ' 영석' + suffix + unlockSuffix + ' · 기연 유물 선택)', 4.0);
       openRelicModal(state, false);
       return;
     }
@@ -2893,12 +3133,14 @@
     getCurrentRealm: getCurrentRealm,
     getNextRealmInfo: getNextRealmInfo,
     getNextRealmCost: getNextRealmCost,
+    canBreakthroughRealm: canBreakthroughRealm,
     breakthroughRealm: breakthroughRealm,
     getMaxTowers: getMaxTowers,
     getMaxMythics: getMaxMythics,
     countMythicsOnBoard: countMythicsOnBoard,
     rollSpiritVeins: rollSpiritVeins,
     getSpiritVeinAt: getSpiritVeinAt,
+    isTowerResonantWithVein: isTowerResonantWithVein,
     getTowerVeinBonus: getTowerVeinBonus,
     getUpcomingBossPreview: getUpcomingBossPreview,
     getDifficultyPreset: getDifficultyPreset,

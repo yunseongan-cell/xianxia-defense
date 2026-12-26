@@ -1,11 +1,11 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.4 — HUD / 경지 돌파 / 상점 / 돌발 이벤트 / 조합표 / 인스펙터
+ * 선협 오행 진법 디펜스 v0.4.1 — HUD / 경지 돌파 / 상점 / 돌발 이벤트 / 조합표 / 결산
  * --------------------------------------------------------------------------
  * - 비파괴 라이브 패치 유지 (data-locked="1" 이중 가드, phase: 'event' 전역 입력 차단)
  * - 0파 준비 바: [맵: 구곡 계곡/태극 회오리] + [입문/천겁] + [.curse-badge]
- * - 웨이브 배너: 인라인 [.boss-preview-bar] + 보호막 게이지(#boss-shield-fill)
- * - 상점 헤더: [.realm-btn] (단축키 L · 경지/배치/신화 상한/돌파 비용/혜택 툴팁)
- * - 돌발 이벤트 모달(.event-modal): 위험(.event-card--risk) vs 안전(.event-card--safe)
+ * - 웨이브 배너: 인라인 [.boss-preview-bar](예고/칭호 분기) + 보호막 게이지
+ * - 상점 헤더: [.realm-btn] (canBreakthroughRealm / getMaxTowers / getMaxMythics SSOT)
+ * - 주속성 영맥 공명·미공명 인스펙터 + 결과 모달 전투 결산 리포트(#result-report)
  * ========================================================================== */
 
 (function () {
@@ -56,6 +56,12 @@
 
   function formatNum(n) {
     return Math.round(n).toLocaleString('ko-KR');
+  }
+
+  function getPrimaryElementDef(def) {
+    if (!def) return null;
+    const el = def.primaryElement || (def.elements && def.elements[0]);
+    return el && DATA.towers[el] ? DATA.towers[el] : null;
   }
 
   function getTargetingLabel(modeId) {
@@ -193,6 +199,7 @@
       resultTitle: document.getElementById('result-title'),
       resultDesc: document.getElementById('result-desc'),
       resultStats: document.getElementById('result-stats'),
+      resultReport: document.getElementById('result-report'),
       btnOverlayEndless: document.getElementById('btn-overlay-endless'),
       btnOverlayRestart: document.getElementById('btn-overlay-restart')
     };
@@ -373,11 +380,13 @@
       dom.waveTitle.textContent = waveDef.title + diffBadge;
       dom.waveHint.textContent = waveDef.hint;
 
-      // 인라인 보스 칭호 예고 배지 (.boss-preview-bar)
+      // 인라인 보스 칭호 예고 / 현재 파수 칭호 배지 (.boss-preview-bar)
       if (dom.bossPreviewBar && preview) {
         const affixTags = formatAffixTags(preview.affixes);
-        dom.bossPreviewBar.textContent = preview.waveNumber + '파 예고: ' + (affixTags ? affixTags + ' ' : '') + preview.bossName;
-        dom.bossPreviewBar.title = preview.waveNumber + '파 ' + preview.bossName + ' 칭호 예고\n' + formatAffixTooltip(preview.affixes);
+        const isCurrentBossWave = state.currentWave === preview.waveNumber;
+        const prefix = isCurrentBossWave ? '칭호:' : '예고:';
+        dom.bossPreviewBar.textContent = preview.waveNumber + '파 ' + prefix + ' ' + (affixTags ? affixTags + ' ' : '') + preview.bossName;
+        dom.bossPreviewBar.title = preview.waveNumber + '파 ' + preview.bossName + ' ' + (isCurrentBossWave ? '보스 칭호' : '칭호 예고') + '\n' + formatAffixTooltip(preview.affixes);
       }
 
       const chips = [];
@@ -554,9 +563,18 @@
         if (slot.discounted) card.classList.add('is-discounted');
         if (state.selectedShopSlot === i) card.classList.add('is-selected');
 
-        const elChips = def.elements.map(function (el) {
+        const primaryEl = def.primaryElement || (def.elements && def.elements[0]);
+        const orderedEls = def.elements.slice().sort(function (a, b) {
+          if (a === primaryEl) return -1;
+          if (b === primaryEl) return 1;
+          return 0;
+        });
+        const elChips = orderedEls.map(function (el) {
           const b = DATA.towers[el];
-          return '<span class="el-chip" style="color:' + b.color + '">' + b.shortName + '</span>';
+          const isPrimary = el === primaryEl;
+          return isPrimary
+            ? '<span class="el-chip is-primary" style="color:' + b.color + '" title="주속성 영맥 공명: ' + b.shortName + '(' + b.hanja + ')">주·' + b.hanja + '</span>'
+            : '<span class="el-chip" style="color:' + b.color + '">' + b.shortName + '</span>';
         }).join('');
 
         const tierBadge = slot.discounted
@@ -602,29 +620,43 @@
       cards[i].classList.toggle('is-unaffordable', state.gold < slot.cost);
     }
 
-    // [경지 돌파 (.realm-btn)] 갱신
+    // [경지 돌파 (.realm-btn)] 갱신 (canBreakthroughRealm / getMaxTowers / getMaxMythics 단일 원천)
     if (dom.btnRealm) {
       const realm = Engine.getCurrentRealm(state);
       const nextRealm = Engine.getNextRealmInfo(state);
-      const nextCost = Engine.getNextRealmCost(state);
+      const check = Engine.canBreakthroughRealm(state);
+      const nextCost = check.cost;
+      const maxTowers = Engine.getMaxTowers(state);
+      const maxMythics = Engine.getMaxMythics(state);
       const mythicsOwned = Engine.countMythicsOnBoard(state);
-      const affordable = state.gold >= nextCost && phaseGroup === 'play';
+      const affordable = check.allowed && phaseGroup === 'play';
       const realmSig = [
-        realm.level, nextCost, state.towers.length, realm.maxTowers,
-        mythicsOwned, realm.maxMythics, affordable ? 1 : 0, phaseGroup, state.difficulty, state.activeCurse || ''
+        realm.level, nextCost, state.towers.length, maxTowers,
+        mythicsOwned, maxMythics, check.allowed ? 1 : 0, check.locked ? 1 : 0,
+        state.endlessUnlocked ? 1 : 0, phaseGroup, state.difficulty, state.activeCurse || ''
       ].join('|');
 
       if (realmSig !== cache.realmSig) {
         cache.realmSig = realmSig;
+        const mainText = check.locked
+          ? (realm.name + ' Lv.' + realm.level + ' (15파 후 대승 해금)')
+          : (realm.name + ' Lv.' + realm.level + ' → ' + nextRealm.name + ' (' + nextCost + 'g) [L]');
         dom.btnRealm.innerHTML =
-          '<span class="realm-btn-main">' + escapeHtml(realm.name + ' Lv.' + realm.level + ' → ' + nextRealm.name + ' (' + nextCost + 'g) [L]') + '</span>' +
-          '<span class="realm-btn-meta">배치 ' + state.towers.length + '/' + realm.maxTowers + ' · 신화 ' + mythicsOwned + '/' + realm.maxMythics + '</span>';
+          '<span class="realm-btn-main">' + escapeHtml(mainText) + '</span>' +
+          '<span class="realm-btn-meta">배치 ' + state.towers.length + '/' + maxTowers + ' · 신화 ' + mythicsOwned + '/' + maxMythics + '</span>';
         dom.btnRealm.classList.toggle('is-affordable', affordable);
-        dom.btnRealm.disabled = phaseGroup !== 'play' || state.gold < nextCost;
-        dom.btnRealm.title =
-          '현재 경지: ' + realm.name + ' (Lv.' + realm.level + ') — ' + realm.desc + '\n' +
-          '다음 경지: ' + nextRealm.name + ' (Lv.' + nextRealm.level + ', ' + nextCost + 'g) — ' + nextRealm.desc + '\n' +
-          '단축키 L로 즉시 돌파';
+        dom.btnRealm.classList.toggle('is-locked', Boolean(check.locked));
+        dom.btnRealm.disabled = !check.allowed;
+        dom.btnRealm.title = check.locked
+          ? (
+              '현재 경지: ' + realm.name + ' (Lv.' + realm.level + ') — ' + realm.desc + '\n' +
+              '🔒 ' + check.reason
+            )
+          : (
+              '현재 경지: ' + realm.name + ' (Lv.' + realm.level + ') — ' + realm.desc + '\n' +
+              '다음 경지: ' + nextRealm.name + ' (Lv.' + nextRealm.level + ', ' + nextCost + 'g) — ' + nextRealm.desc + '\n' +
+              '단축키 L로 즉시 돌파'
+            );
       }
     }
 
@@ -676,7 +708,9 @@
     const selectedTower = state.selectedTowerId ? Engine.getTowerById(state, state.selectedTowerId) : null;
     const selectedSlot = state.selectedShopSlot !== null ? state.shop.slots[state.selectedShopSlot] : null;
 
-    let structSig = 'empty:' + phaseGroup + ':' + state.realmLevel + ':' + state.difficulty;
+    const maxMythicsCur = Engine.getMaxMythics(state);
+    const maxTowersCur = Engine.getMaxTowers(state);
+    let structSig = 'empty:' + phaseGroup + ':' + state.realmLevel + ':' + state.difficulty + ':' + maxMythicsCur + ':' + maxTowersCur + ':' + (state.endlessUnlocked ? 1 : 0);
     let fusionOpts = [];
 
     if (selectedTower) {
@@ -690,10 +724,11 @@
         return o.targetId + ':' + (o.ingredientTower ? o.ingredientTower.id : 'none') + ':' + (o.locked ? ('L:' + o.lockReason) : 'U');
       }).join(',');
       const veinBonus = Engine.getTowerVeinBonus(selectedTower, state);
-      const veinSig = veinBonus ? (veinBonus.element + ':' + (veinBonus.resonant ? 2 : 1)) : 'none';
+      const veinSig = veinBonus ? (veinBonus.element + ':' + (veinBonus.resonant ? 1 : 0)) : 'none';
       structSig = [
         'tower', selectedTower.id, selectedTower.typeId,
-        state.realmLevel, state.difficulty, veinSig,
+        state.realmLevel, state.difficulty, maxMythicsCur, maxTowersCur,
+        veinSig,
         selectedTower.debuffedByAura ? 'A1' : 'A0',
         ownedMythics, matSig, phaseGroup
       ].join(':');
@@ -710,13 +745,12 @@
       } else if (selectedSlot && !selectedSlot.sold) {
         renderShopPreviewInspectorDOM(state, selectedSlot);
       } else {
-        const maxMythics = Engine.getMaxMythics(state);
         dom.inspectorContent.innerHTML =
           '<div class="insp-empty">' +
             '<strong>진법을 선택하거나 상점에서 배치하세요</strong>' +
-            '<span>• 바닥의 <strong>오행 영맥(金木水火土)</strong>에 같은 속성 진법을 배치하면 <strong>2배 공명 보너스</strong>가 발동합니다.</span>' +
-            '<span>• 영석으로 <strong>[경지 돌파(L)]</strong>를 올려 배치 상한·2성 확률을 확장하고, <strong>금단(Lv.3)</strong>에서 신화 융합(최대 ' + (state.difficulty === 'hard' ? 2 : 3) + '기)을 해금하세요.</span>' +
-            '<span>• 상단 <strong>보스 칭호 예고</strong>에 맞춰 진형과 <strong>[조합표(C)]</strong>를 정비하세요. (현재 신화 상한 ' + maxMythics + '기)</span>' +
+            '<span>• 외곽 <strong>오행 영맥(金木水火土)</strong>에 <strong>주속성</strong>이 일치하는 진법을 배치하면 강력한 공명 보너스가 발동합니다.</span>' +
+            '<span>• 영석으로 <strong>[경지 돌파(L)]</strong>를 올려 배치 상한(' + maxTowersCur + '기)과 2성 확률을 확장하고, <strong>금단(Lv.3)</strong>에서 신화 융합을 해금하세요.</span>' +
+            '<span>• 상단 <strong>보스 칭호 예고</strong>에 맞춰 진형과 <strong>[조합표(C)]</strong>를 정비하세요. (현재 신화 상한 ' + maxMythicsCur + '기)</span>' +
           '</div>';
       }
     }
@@ -728,12 +762,14 @@
 
   function renderShopPreviewInspectorDOM(state, slot) {
     const def = DATA.towers[slot.towerId];
+    const pDef = getPrimaryElementDef(def);
     const previewRange = Math.max(DATA.config.minRange || 90, Math.min(DATA.config.maxRange, def.range + (state.globalMods.rangeFlat || 0)));
-    const tierLabel = def.tier === 2 ? '영웅 Tier 2' : '기본 Tier 1';
+    const tierLabel = def.tier === 2 ? '영웅 T2' : '기본 T1';
+    const primaryLabel = pDef ? (' · 주속성 ' + pDef.shortName + '(' + pDef.hanja + ')') : '';
     dom.inspectorContent.innerHTML =
       '<div class="insp-head">' +
         '<span class="insp-title" style="color:' + def.color + '">' + escapeHtml(def.symbol + ' ' + def.name) + '</span>' +
-        '<span class="tier-tag tier-' + def.tier + '">' + tierLabel + ' · ' + slot.cost + ' 영석</span>' +
+        '<span class="tier-tag tier-' + def.tier + '">' + escapeHtml(tierLabel + primaryLabel + ' · ' + slot.cost + 'g') + '</span>' +
       '</div>' +
       '<p class="insp-desc">' + escapeHtml(def.desc) + '</p>' +
       '<div class="insp-stats">' +
@@ -741,22 +777,31 @@
         '<div class="insp-stat-box"><span>공격속도</span><strong>' + def.attackSpeed.toFixed(2) + '/s</strong></div>' +
         '<div class="insp-stat-box"><span>사거리</span><strong>' + previewRange + '</strong></div>' +
       '</div>' +
-      '<p class="insp-desc">빈 칸을 클릭해 배치하세요. (오행 영맥 위 배치 시 보너스 · 같은 속성 2배 공명 · 우클릭/ESC 취소)</p>';
+      '<p class="insp-desc">빈 칸을 클릭해 배치하세요. (주속성 ' + escapeHtml(pDef ? pDef.hanja : '') + ' 영맥 위 배치 시 공명 발동 · 불일치 시 효과 없음 · 우클릭/ESC 취소)</p>';
   }
 
   function renderTowerInspectorDOM(state, tower, fusionOpts) {
     const def = DATA.towers[tower.typeId];
-    const tierLabel = def.tier === 3 ? '★ 신화 Tier 3' : (def.tier === 2 ? '영웅 Tier 2' : '기본 Tier 1');
+    const pDef = getPrimaryElementDef(def);
+    const tierLabel = def.tier === 3 ? '★ 신화 T3' : (def.tier === 2 ? '영웅 T2' : '기본 T1');
+    const primaryLabel = pDef ? (' · 주속성 ' + pDef.hanja) : '';
     const veinBonus = Engine.getTowerVeinBonus(tower, state);
     const maxMythics = Engine.getMaxMythics(state);
     const mythicsOwned = Engine.countMythicsOnBoard(state);
 
     let statusBadgesHtml = '';
     if (veinBonus) {
-      statusBadgesHtml +=
-        '<span class="insp-vein-tag ' + (veinBonus.resonant ? 'is-resonant' : '') + '" style="color:' + veinBonus.veinDef.color + '">' +
-        (veinBonus.resonant ? '✦ ' + veinBonus.veinDef.name + ' 2배 공명' : '◇ ' + veinBonus.veinDef.name) +
-        ' (' + escapeHtml(veinBonus.veinDef.desc) + ')</span>';
+      if (veinBonus.resonant) {
+        statusBadgesHtml +=
+          '<span class="insp-vein-tag is-resonant" style="color:' + veinBonus.veinDef.color + '">' +
+          '✦ ' + escapeHtml(veinBonus.veinDef.name) + ' 공명 · ' + escapeHtml(veinBonus.veinDef.shortDesc || veinBonus.veinDef.desc) +
+          '</span>';
+      } else {
+        statusBadgesHtml +=
+          '<span class="insp-vein-tag is-inactive">' +
+          escapeHtml(veinBonus.veinDef.name + ' 미공명 (주속성 ' + veinBonus.veinDef.hanja + ' 필요 · 효과 없음)') +
+          '</span>';
+      }
     }
     if (tower.debuffedByAura) {
       statusBadgesHtml += '<span class="insp-aura-tag">⚠ [위압] 오라 영향 중 (공속 ×0.7)</span>';
@@ -806,7 +851,7 @@
     dom.inspectorContent.innerHTML =
       '<div class="insp-head">' +
         '<span class="insp-title" style="color:' + def.color + '">' + escapeHtml(def.symbol + ' ' + def.name) + '</span>' +
-        '<span class="tier-tag tier-' + def.tier + '">' + tierLabel + '</span>' +
+        '<span class="tier-tag tier-' + def.tier + '">' + escapeHtml(tierLabel + primaryLabel) + '</span>' +
       '</div>' +
       (statusBadgesHtml ? '<div class="insp-status-row">' + statusBadgesHtml + '</div>' : '') +
       '<p class="insp-desc">' + escapeHtml(def.desc) + '</p>' +
@@ -893,7 +938,12 @@
     // (a) 기연 유물 3지선다 모달
     const choiceVisible = state.phase === 'choice';
     const choiceSig = choiceVisible
-      ? state.currentWave + '|' + state.choiceRerollRemaining + '|' + state.pendingChoices.map(function (c) { return c.id; }).join(',')
+      ? [
+          state.currentWave,
+          state.choiceRerollRemaining,
+          state.pendingUnlockBanner || '',
+          state.pendingChoices.map(function (c) { return c.id; }).join(',')
+        ].join('|')
       : 'hidden';
 
     if (choiceSig !== cache.choiceSig) {
@@ -901,7 +951,15 @@
       dom.choiceOverlay.classList.toggle('hidden', !choiceVisible);
       if (choiceVisible) {
         dom.choiceBadge.textContent = state.currentWave + '파 돌파 기연';
-        if (dom.choiceUnlockBanner) dom.choiceUnlockBanner.classList.add('hidden');
+        if (dom.choiceUnlockBanner) {
+          if (state.pendingUnlockBanner) {
+            dom.choiceUnlockBanner.textContent = state.pendingUnlockBanner;
+            dom.choiceUnlockBanner.classList.remove('hidden');
+          } else {
+            dom.choiceUnlockBanner.textContent = '';
+            dom.choiceUnlockBanner.classList.add('hidden');
+          }
+        }
         dom.choiceTitle.textContent = '기연 유물을 선택하세요';
         dom.choiceDesc.textContent = '빌드 전체를 강화하는 기연 유물 1종을 고르세요. (모달당 무료 리롤 1회)';
         dom.choiceGrid.innerHTML = '';
@@ -987,13 +1045,18 @@
       }
     }
 
-    // (d) 승리 / 패배 결과 모달
+    // (d) 승리 / 패배 결과 모달 (+ 전투 결산 리포트 #result-report.battle-report)
     const resVisible = state.phase === 'victory' || state.phase === 'gameover';
+    const cs = state.combatStats || { totalDamage: 0, byTowerType: {}, bySynergy: {}, lastLeak: null };
+    const lastLeakSig = cs.lastLeak
+      ? (cs.lastLeak.wave + ':' + cs.lastLeak.enemyId + ':' + cs.lastLeak.livesLost)
+      : '';
     const resSig = resVisible
       ? [
           state.phase, state.difficulty, state.mapId, state.realmLevel,
           state.defeatReason, state.currentWave, state.kills, state.endlessMode,
-          state.relicIds.length, (state.eventRelicIds || []).length
+          state.relicIds.length, (state.eventRelicIds || []).length,
+          Math.round(cs.totalDamage || 0), lastLeakSig, state.lastUnlockNotice || ''
         ].join('|')
       : 'hidden';
     if (resSig !== cache.resultSig) {
@@ -1011,10 +1074,10 @@
           dom.resultDesc.textContent = '15파 최종보스를 완전히 섬멸했습니다! 이 진법 그대로 무한 수련(16파~)과 대승 경지 돌파에 도전해 보세요.';
         } else if (state.defeatReason === 'boss_leaked') {
           dom.resultTitle.textContent = '최종보스 돌파 — 수련처 함락';
-          dom.resultDesc.textContent = '보스가 출구까지 돌파하여 남은 생명과 무관하게 방어에 실패했습니다. 경지 돌파와 오행 영맥 공명, 보스 칭호 대응 진형을 점검하세요!';
+          dom.resultDesc.textContent = '보스가 출구까지 돌파하여 남은 생명과 무관하게 방어에 실패했습니다. 경지 돌파와 주속성 영맥 공명, 보스 칭호 대응 진형을 점검하세요!';
         } else {
           dom.resultTitle.textContent = '수련처 방어 실패';
-          dom.resultDesc.textContent = state.currentWave + '파에서 생명이 모두 소진되었습니다. 축기·금단 경지 돌파(L)와 영맥 명당 배치를 활용해 보세요!';
+          dom.resultDesc.textContent = state.currentWave + '파에서 생명이 모두 소진되었습니다. 축기·금단 경지 돌파(L)와 주속성 영맥 공명을 활용해 보세요!';
         }
 
         const totalRelics = state.relicIds.length + (state.eventRelicIds ? state.eventRelicIds.length : 0);
@@ -1024,9 +1087,95 @@
           '<div><dt>배치 진법 / 신화</dt><dd>' + state.towers.length + '기 / 신화 ' + mythicsOwned + '기</dd></div>' +
           '<div><dt>총 처치 / 유물·비급</dt><dd>' + formatNum(state.kills) + '마리 / ' + totalRelics + '종</dd></div>';
 
+        if (dom.resultReport) {
+          dom.resultReport.innerHTML = renderBattleReportHtml(state, isVictory);
+        }
+
         dom.btnOverlayEndless.classList.toggle('hidden', !isVictory);
       }
     }
+  }
+
+  function renderBattleReportHtml(state, isVictory) {
+    const cs = state.combatStats || { totalDamage: 0, byTowerType: {}, bySynergy: {}, lastLeak: null };
+    const totalDmg = Math.max(0, cs.totalDamage || 0);
+
+    const towerEntries = Object.keys(cs.byTowerType || {}).map(function (tid) {
+      return { id: tid, dmg: cs.byTowerType[tid] || 0 };
+    }).filter(function (item) {
+      return item.dmg > 0;
+    });
+    towerEntries.sort(function (a, b) {
+      return b.dmg - a.dmg;
+    });
+    const top3 = towerEntries.slice(0, 3);
+
+    let rowsHtml = '';
+    if (top3.length === 0) {
+      rowsHtml = '<div class="report-empty">기록된 진법 피해가 없습니다.</div>';
+    } else {
+      rowsHtml = top3.map(function (entry, idx) {
+        const def = DATA.towers[entry.id];
+        const name = def ? def.shortName : entry.id;
+        const color = def ? def.color : '#93c5fd';
+        const pct = totalDmg > 0 ? Math.min(100, (entry.dmg / totalDmg) * 100) : 0;
+        return (
+          '<div class="report-row">' +
+            '<div class="report-row-head">' +
+              '<span class="report-rank">#' + (idx + 1) + '</span>' +
+              '<span class="report-name" style="color:' + color + '">' + escapeHtml(name) + '</span>' +
+              '<span class="report-val">' + formatNum(entry.dmg) + ' (' + pct.toFixed(1) + '%)</span>' +
+            '</div>' +
+            '<div class="report-bar-track">' +
+              '<div class="report-bar-fill" style="width:' + pct.toFixed(1) + '%;background:' + color + '"></div>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+    }
+
+    let synTotal = 0;
+    let topSynId = null;
+    let topSynDmg = 0;
+    const synMap = cs.bySynergy || {};
+    const synKeys = Object.keys(synMap);
+    for (let i = 0; i < synKeys.length; i++) {
+      const k = synKeys[i];
+      const v = synMap[k] || 0;
+      synTotal += v;
+      if (v > topSynDmg) {
+        topSynDmg = v;
+        topSynId = k;
+      }
+    }
+    const synPct = totalDmg > 0 ? (synTotal / totalDmg) * 100 : 0;
+    const topSynDef = topSynId && DATA.globalSynergies[topSynId] ? DATA.globalSynergies[topSynId] : null;
+    const synSummary = synTotal > 0
+      ? ('전역 시너지 총 기여: ' + formatNum(synTotal) + ' (' + synPct.toFixed(1) + '%)' + (topSynDef ? ' · 최다 ' + topSynDef.shortLabel : ''))
+      : '전역 시너지 총 기여: 0 (0.0%)';
+
+    let causeHtml = '';
+    if (isVictory) {
+      const notice = state.lastUnlockNotice || ('★ 대승(Lv.6+) 경지 해금 · 신화 상한 ' + Engine.getMaxMythics(state) + '기 확장!');
+      causeHtml = '<div class="report-cause is-victory">' + escapeHtml(notice) + '</div>';
+    } else if (cs.lastLeak) {
+      const lk = cs.lastLeak;
+      const affixStr = lk.affixes && lk.affixes.length > 0 ? (' ' + formatAffixTags(lk.affixes)) : '';
+      const curseDef = lk.curseId && DATA.tribulationCurses[lk.curseId] ? DATA.tribulationCurses[lk.curseId] : null;
+      const curseStr = curseDef ? (' · ' + curseDef.name) : '';
+      const fatalStr = lk.instantDefeat ? '즉시 패배' : ('-' + lk.livesLost + ' 생명');
+      causeHtml =
+        '<div class="report-cause is-defeat">' +
+          '돌파 원인: ' + escapeHtml(lk.wave + '파' + affixStr + ' ' + lk.enemyName + ' (' + fatalStr + ')' + curseStr) +
+        '</div>';
+    }
+
+    return (
+      '<div class="report-title">전투 결산 MVP · 총 피해 ' + formatNum(totalDmg) + '</div>' +
+      '<div class="report-list">' + rowsHtml + '</div>' +
+      '<div class="report-synergy-line">' + escapeHtml(synSummary) + '</div>' +
+      causeHtml
+    );
   }
 
   function renderCodexBody(state) {
@@ -1069,13 +1218,13 @@
         let badgeText = '재료 부족';
         let badgeCls = 'is-need-mat';
         if (ownedOnBoard) {
-          badgeText = '보유 중(1기 제한)';
+          badgeText = '보유 중(1기)';
           badgeCls = 'is-owned';
         } else if ((state.realmLevel || 1) < unlockRealm) {
-          badgeText = '금단(Lv.' + unlockRealm + ') 경지 돌파 후 해금';
+          badgeText = '금단 Lv.' + unlockRealm + ' 필요';
           badgeCls = 'is-locked';
         } else if (mythicsOwned >= maxMythics) {
-          badgeText = '신화 상한(' + maxMythics + '기) 도달';
+          badgeText = '상한(' + maxMythics + '기) 도달';
           badgeCls = 'is-locked';
         } else if (info && info.ready) {
           badgeText = '융합 가능';
@@ -1085,16 +1234,19 @@
           badgeCls = 'is-need-gold';
         }
 
+        const pDef = getPrimaryElementDef(def);
+        const primaryNote = pDef ? (' · 영맥 주속성: <strong style="color:' + pDef.color + '">' + escapeHtml(pDef.shortName + '(' + pDef.hanja + ')') + '</strong>') : '';
         const baseRow = info && info.hasBase
-          ? '<div class="codex-base-row">보유 기반 2성: <strong>' + escapeHtml(info.baseNames.join(', ')) + '</strong></div>'
-          : '<div class="codex-base-row">기반 2성: 전장 미보유</div>';
+          ? '<div class="codex-base-row">기반 2성: <strong>' + escapeHtml(info.baseNames.join(', ')) + '</strong>' + primaryNote + '</div>'
+          : '<div class="codex-base-row">기반 2성: 미보유' + primaryNote + '</div>';
 
         const elPills = def.elements.map(function (el) {
           const b = DATA.towers[el];
           const cnt = tier1Owned[el] || 0;
+          const isPrimary = el === def.primaryElement;
           return (
-            '<span class="codex-el-pill ' + (cnt > 0 ? 'is-owned' : '') + '">' +
-            escapeHtml(b.shortName + '(' + b.hanja + ') ×' + cnt) +
+            '<span class="codex-el-pill ' + (cnt > 0 ? 'is-owned' : '') + (isPrimary ? ' is-primary' : '') + '">' +
+            escapeHtml((isPrimary ? '주·' : '') + b.shortName + '(' + b.hanja + ') ×' + cnt) +
             '</span>'
           );
         }).join('');
@@ -1139,9 +1291,10 @@
         const elPills = def.elements.map(function (el) {
           const b = DATA.towers[el];
           const cnt = tier1Owned[el] || 0;
+          const isPrimary = el === def.primaryElement;
           return (
-            '<span class="codex-el-pill ' + (cnt > 0 ? 'is-owned' : '') + '">' +
-            escapeHtml(b.shortName + '(' + b.hanja + ') ×' + cnt) +
+            '<span class="codex-el-pill ' + (cnt > 0 ? 'is-owned' : '') + (isPrimary ? ' is-primary' : '') + '">' +
+            escapeHtml((isPrimary ? '주·' : '') + b.shortName + '(' + b.hanja + ') ×' + cnt) +
             '</span>'
           );
         }).join('');
@@ -1164,7 +1317,7 @@
 
     const mythicCapInfo = state.realmLevel >= unlockRealm
       ? ('현재 신화 ' + mythicsOwned + '/' + maxMythics + '기')
-      : ('금단 Lv.' + unlockRealm + ' 해금 · 입문 최대 3기 / 천겁 최대 2기');
+      : ('금단 Lv.' + unlockRealm + ' 해금 · 입문 3기 / 천겁 2기 (무한 최대 4기)');
 
     dom.codexBody.innerHTML =
       '<div>' +
@@ -1172,7 +1325,7 @@
         '<div class="codex-grid">' + renderMythicCards() + '</div>' +
       '</div>' +
       '<div>' +
-        '<div class="codex-group-title">◆ Tier 2 전용 영웅 진법 3종 (나머지 7쌍은 공용 합진 +20g · 상점가=재료원가 100% 일치)</div>' +
+        '<div class="codex-group-title">◆ Tier 2 전용 영웅 진법 3종 (나머지 7쌍 공용 합진 +20g · 상점가=재료원가 100% 일치)</div>' +
         '<div class="codex-grid">' + renderTier2Cards() + '</div>' +
       '</div>';
   }

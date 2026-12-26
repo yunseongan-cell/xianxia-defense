@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>선협 오행 진법 디펜스 v0.4</title>
+  <title>선협 오행 진법 디펜스 v0.4.1</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,7 +14,7 @@
         <span class="brand-seal" aria-hidden="true">陣</span>
         <div class="brand-text">
           <h1>선협 오행 진법 디펜스</h1>
-          <span class="version-tag">v0.4 · 경지 돌파 · 오행 영맥 · 보스 칭호 · 천겁 재앙</span>
+          <span class="version-tag">v0.4.1 · 주속성 영맥 공명 · 경지 돌파 · 보스 칭호 · 결산 리포트</span>
         </div>
       </div>
 
@@ -69,7 +69,7 @@
         <div class="wave-banner-top">
           <span id="wave-title" class="wave-title">1파 · 요랑 정찰대</span>
           <span id="boss-preview-bar" class="boss-preview-bar" title=""></span>
-          <span id="wave-hint" class="wave-hint">0파에서 맵·난이도를 고르고 오행 영맥(명당)에 진법을 배치하세요!</span>
+          <span id="wave-hint" class="wave-hint">0파에서 맵·난이도를 고르고 주속성이 일치하는 오행 영맥에 진법을 배치하세요!</span>
           <span id="toast-msg" class="toast-msg" role="status"></span>
         </div>
         <div id="wave-chips" class="wave-chips" aria-label="차기 웨이브 요수 정보"></div>
@@ -79,7 +79,7 @@
           <div class="boss-bar-head">
             <span id="boss-bar-badge" class="boss-alert-badge">최종보스 · 유출 시 즉시 패배</span>
             <strong id="boss-bar-name" class="boss-bar-name">태고 마존</strong>
-            <span id="boss-bar-hp" class="boss-bar-hp">42,000 / 42,000</span>
+            <span id="boss-bar-hp" class="boss-bar-hp">38,000 / 38,000</span>
           </div>
           <div class="boss-hp-track">
             <div id="boss-hp-fill" class="boss-hp-fill" style="width: 100%"></div>
@@ -161,7 +161,7 @@
         </div>
         <button id="btn-codex-close" class="btn btn-ghost" type="button">닫기 (ESC)</button>
       </div>
-      <p class="codex-sub">전장 어디에 있든 재료 1속성을 흡수해 즉시 융합합니다. (영맥 밖 재료 우선 흡수 · 시너지 손실 0 · 금단 Lv.3 경지 돌파 후 신화 해금)</p>
+      <p class="codex-sub">전장 어디에 있든 재료 1속성을 흡수해 즉시 융합합니다. (영맥 밖·비공명 재료 우선 흡수 · 시너지 손실 0 · 금단 Lv.3 돌파 후 신화 해금)</p>
       <div id="codex-body" class="codex-body"></div>
     </div>
   </div>
@@ -173,6 +173,7 @@
       <h2 id="result-title">태고 마존 격파!</h2>
       <p id="result-desc" class="result-desc"></p>
       <dl id="result-stats" class="result-stats"></dl>
+      <div id="result-report" class="battle-report"></div>
       <div class="result-actions">
         <button id="btn-overlay-endless" class="btn btn-endless btn-lg hidden" type="button">무한 수련 계속하기 (16파~)</button>
         <button id="btn-overlay-restart" class="btn btn-primary btn-lg" type="button">다시 도전하기</button>
