@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>선협 오행 진법 디펜스 v0.4.1</title>
+  <title>선협 오행 진법 디펜스 v0.4.2</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,7 +14,7 @@
         <span class="brand-seal" aria-hidden="true">陣</span>
         <div class="brand-text">
           <h1>선협 오행 진법 디펜스</h1>
-          <span class="version-tag">v0.4.1 · 주속성 영맥 공명 · 경지 돌파 · 보스 칭호 · 결산 리포트</span>
+          <span class="version-tag">v0.4.2 · 오행 영맥 · 경지 돌파 · 동양풍 사운드</span>
         </div>
       </div>
 
@@ -53,6 +53,7 @@
         <button id="btn-wave" class="btn btn-primary" type="button">1파 시작</button>
         <button id="btn-speed" class="btn btn-toggle" type="button" aria-pressed="false">1x</button>
         <button id="btn-pause" class="btn btn-toggle" type="button" aria-pressed="false">일시정지</button>
+        <button id="btn-audio" class="btn btn-audio" type="button" title="효과음 음소거/해제 (M)" aria-pressed="false">🔊</button>
         <button id="btn-restart" class="btn btn-ghost" type="button">재시작</button>
       </div>
     </header>
@@ -69,7 +70,7 @@
         <div class="wave-banner-top">
           <span id="wave-title" class="wave-title">1파 · 요랑 정찰대</span>
           <span id="boss-preview-bar" class="boss-preview-bar" title=""></span>
-          <span id="wave-hint" class="wave-hint">0파에서 맵·난이도를 고르고 주속성이 일치하는 오행 영맥에 진법을 배치하세요!</span>
+          <span id="wave-hint" class="wave-hint">0파에서 맵·난이도를 고르고 주속성이 일치하는 오행 영맥(명당)에 진법을 배치하세요! (5파 보스 칭호 예고 확인)</span>
           <span id="toast-msg" class="toast-msg" role="status"></span>
         </div>
         <div id="wave-chips" class="wave-chips" aria-label="차기 웨이브 요수 정보"></div>
@@ -99,7 +100,7 @@
         <div class="panel-head shop-head">
           <div class="shop-head-left">
             <h2>진법 상점</h2>
-            <span id="shop-tier-hint" class="hotkey-hint">1~4 배치 · R 리롤 · L 경지 · C 조합표 · Space 시작/정지</span>
+            <span id="shop-tier-hint" class="hotkey-hint">1~4 배치 · R 리롤 · L 경지 · C 조합표 · M 음소거 · Space 시작/정지</span>
           </div>
           <div class="shop-head-actions">
             <button id="btn-realm" class="btn realm-btn" type="button" title="경지 돌파 (단축키 L)">
@@ -186,6 +187,7 @@
   <script src="engine.js"></script>
   <script src="render.js"></script>
   <script src="ui.js"></script>
+  <script src="audio.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

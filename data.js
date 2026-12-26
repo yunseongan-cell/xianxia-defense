@@ -1414,7 +1414,7 @@
     {
       number: 1,
       title: '1파 · 요랑 정찰대',
-      hint: '0파에서 맵·난이도를 고르고 오행 영맥(명당)에 진법을 배치하세요! (5파 보스 칭호 예고 확인)',
+      hint: '0파에서 맵·난이도를 고르고 주속성이 일치하는 오행 영맥(명당)에 진법을 배치하세요! (5파 보스 칭호 예고 확인)',
       clearBonus: 25,
       groups: [{ enemyId: 'wolf', count: 10, interval: 0.9 }]
     },
@@ -1562,7 +1562,7 @@
   ];
 
   window.GAME_DATA = {
-    version: '0.4.1',
+    version: '0.4.2',
     config: CONFIG,
     realms: REALMS,
     daeseungConfig: DAESEUNG_CONFIG,

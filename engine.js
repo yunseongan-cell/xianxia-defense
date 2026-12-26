@@ -1,11 +1,11 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.4.1 — 순수 시뮬레이션 엔진 (window.GameEngine)
+ * 선협 오행 진법 디펜스 v0.4.2 — 순수 시뮬레이션 엔진 (window.GameEngine)
  * --------------------------------------------------------------------------
  * - DOM / Canvas 완전 무의존 (Node.js 헤드리스 테스트 가능, schemaVersion: 3)
  * - 롤체식 영석 [경지 돌파] (Lv.1~5 화신 · 15파 격파 후 대승 Lv.6+ & 신화/배치 상한 해방)
  * - 2종 맵(구곡 계곡 / 태극 회오리) 동적 경로 + 외곽 오행 영맥 주속성 공명
  * - 15파 3막 + 무한모드(16파~), 예고 보스 칭호 5종, 돌발 기연·심마 8종, 천겁 재앙 4종
- * - 전투 결산(combatStats: 상호 배타 피해 집계 + lastLeak) · FIFO 상한 유지
+ * - 전투 결산(combatStats: 상호 배타 피해 집계 + lastLeak) · fxEvents(FIFO 32) 큐 · FIFO 상한 유지
  * ========================================================================== */
 
 (function () {
@@ -270,6 +270,14 @@
     } else {
       showToast(state, '★ ' + realm.name + '(Lv.' + realm.level + ') 경지 돌파! (-' + cost + ' 영석 · ' + realm.desc + ')', 3.4);
     }
+    const pd = getPathData(state.mapId);
+    emitFxEvent(state, 'breakthrough', {
+      x: pd ? pd.width * 0.5 : 480,
+      y: pd ? pd.height * 0.5 : 270,
+      intensity: state.realmLevel >= 6 ? 1.35 : (state.realmLevel === 3 ? 1.25 : 1.05),
+      color: '#34d399',
+      element: null
+    });
     return true;
   }
 
@@ -471,6 +479,46 @@
     while (state.floatingTexts.length > maxFt) {
       state.floatingTexts.shift();
     }
+  }
+
+  const MAX_FX_EVENTS = 32;
+
+  function emitFxEvent(state, type, payload) {
+    if (!state || !Array.isArray(state.fxEvents)) return;
+    const p = payload || {};
+    while (state.fxEvents.length >= MAX_FX_EVENTS) {
+      let dropIdx = -1;
+      for (let i = 0; i < state.fxEvents.length; i++) {
+        const t = state.fxEvents[i].type;
+        if (t === 'hit' || t === 'kill') {
+          dropIdx = i;
+          break;
+        }
+      }
+      if (dropIdx !== -1) {
+        state.fxEvents.splice(dropIdx, 1);
+      } else {
+        state.fxEvents.shift();
+      }
+    }
+    state.fxEvents.push({
+      id: state.nextFxEventId++,
+      type: type,
+      x: typeof p.x === 'number' ? p.x : 0,
+      y: typeof p.y === 'number' ? p.y : 0,
+      intensity: typeof p.intensity === 'number' ? p.intensity : 1,
+      color: p.color || null,
+      element: p.element || null
+    });
+  }
+
+  function drainFxEvents(state) {
+    if (!state || !Array.isArray(state.fxEvents) || state.fxEvents.length === 0) {
+      return [];
+    }
+    const copy = state.fxEvents.slice();
+    state.fxEvents.length = 0;
+    return copy;
   }
 
   function showToast(state, msg, duration) {
@@ -919,6 +967,8 @@
       hazards: [],
       vfx: [],
       floatingTexts: [],
+      fxEvents: [],
+      nextFxEventId: 1,
       spawnQueue: [],
       toastMessage: '맵·난이도를 고르고 주속성이 일치하는 오행 영맥에 진법을 배치한 뒤 1파를 시작하세요!',
       toastTimer: 4.5
@@ -1335,14 +1385,22 @@
     state.selectedShopSlot = null;
     state.selectedTowerId = tower.id;
 
+    const isMythic = picked.targetDef.tier === 3;
     addBeamVfx(state, consumed.x, consumed.y, tower.x, tower.y, picked.targetDef.color, 4, 0.38);
-    addRingVfx(state, tower.x, tower.y, picked.targetDef.tier === 3 ? 64 : 44, picked.targetDef.color, 0.44);
-    if (picked.targetDef.tier === 3) {
+    addRingVfx(state, tower.x, tower.y, isMythic ? 64 : 44, picked.targetDef.color, 0.44);
+    if (isMythic) {
       addLightningVfx(state, tower.x, tower.y, 70, '#fef08a');
       pushFloatingText(state, tower.x, tower.y - 24, '★ 신화 각성: ' + picked.targetDef.shortName + '!', '#fef08a', 1.25);
     } else {
       pushFloatingText(state, tower.x, tower.y - 18, picked.targetDef.shortName + ' 융합!', picked.targetDef.color, 1.05);
     }
+    emitFxEvent(state, isMythic ? 'mythicFuse' : 'fuse', {
+      x: tower.x,
+      y: tower.y,
+      intensity: isMythic ? 1.45 : 1.05,
+      color: isMythic ? '#fef08a' : picked.targetDef.color,
+      element: picked.targetDef.primaryElement || (picked.targetDef.elements && picked.targetDef.elements[0]) || null
+    });
     showToast(state, picked.targetDef.name + ' 융합 완료! (-' + picked.fee + ' 영석)');
     return true;
   }
@@ -1753,6 +1811,13 @@
 
     const veinBonus = getTowerVeinBonus(tower, state);
     addRingVfx(state, pos.x, pos.y, 30, def.color, 0.34);
+    emitFxEvent(state, 'build', {
+      x: pos.x,
+      y: pos.y,
+      intensity: veinBonus && veinBonus.resonant ? 1.15 : 0.9,
+      color: def.color,
+      element: def.primaryElement || (def.elements && def.elements[0]) || null
+    });
     if (veinBonus) {
       const label = veinBonus.resonant
         ? '✦ ' + veinBonus.veinDef.name + ' 공명!'
@@ -1904,6 +1969,15 @@
     };
 
     state.enemies.push(enemy);
+    if (isBossLike) {
+      emitFxEvent(state, 'bossSpawn', {
+        x: enemy.x,
+        y: enemy.y,
+        intensity: enemy.isBoss ? 1.4 : 1.1,
+        color: enemy.color,
+        element: null
+      });
+    }
     return enemy;
   }
 
@@ -2179,6 +2253,15 @@
     if (enemy.dead) return;
     enemy.dead = true;
     state.kills += 1;
+
+    const isBossLike = Boolean(enemy.isBoss || enemy.isMidBoss);
+    emitFxEvent(state, isBossLike ? 'bossKill' : 'kill', {
+      x: enemy.x,
+      y: enemy.y,
+      intensity: enemy.isBoss ? 1.5 : (enemy.isMidBoss ? 1.2 : 0.8),
+      color: enemy.color,
+      element: null
+    });
 
     if (enemy.affixes && enemy.affixes.indexOf('aura') !== -1) {
       updateBossAuras(state);
@@ -2459,11 +2542,15 @@
     // 스냅샷: 분열 소환 쫄이 동일 타격/스플래시에 즉사하지 않도록 보호
     const enemySnap = state.enemies.slice();
 
+    const primaryEl = (DATA.towers[proj.towerTypeId] && DATA.towers[proj.towerTypeId].primaryElement) ||
+      (proj.elements && proj.elements[0]) || null;
+
     // 1) 주 타겟 직타 (또는 폭발)
     if (splashEff) {
       addRingVfx(state, impactX, impactY, splashEff.radius, proj.color, 0.3);
       const fireTier = hasEl('fire') ? syn.tiers.fire : 0;
       const fireCfg = fireTier >= 2 ? DATA.globalSynergies.fire.tiers[fireTier] : null;
+      let hitAny = false;
 
       for (let i = 0; i < enemySnap.length; i++) {
         const e = enemySnap[i];
@@ -2472,6 +2559,7 @@
         const isPrimary = primaryTarget && e.id === primaryTarget.id;
         if (!isPrimary && d > splashEff.radius) continue;
 
+        hitAny = true;
         if (isPrimary || splashEff.spreadStatuses !== false) {
           applyStatusList(e, proj.effects, proj.towerId, proj.towerTypeId);
         }
@@ -2493,6 +2581,15 @@
           sourceType: isPrimary ? 'primary' : 'proc',
           depth: 0,
           isCrit: isCrit
+        });
+      }
+      if (hitAny) {
+        emitFxEvent(state, isCrit ? 'crit' : 'hit', {
+          x: impactX,
+          y: impactY,
+          intensity: isCrit ? 1.2 : 0.8,
+          color: isCrit ? '#fef08a' : proj.color,
+          element: primaryEl
         });
       }
       if (isCrit) {
@@ -2524,6 +2621,13 @@
         depth: 0,
         isCrit: isCrit
       });
+      emitFxEvent(state, isCrit ? 'crit' : 'hit', {
+        x: impactX,
+        y: impactY,
+        intensity: isCrit ? 1.15 : 0.7,
+        color: isCrit ? '#fef08a' : proj.color,
+        element: primaryEl
+      });
       if (isCrit) {
         pushFloatingText(state, primaryTarget.x, primaryTarget.y - 18, '치명 ' + singleDmg, '#fef08a', 0.95);
       }
@@ -2549,6 +2653,15 @@
       let prevX = impactX;
       let prevY = impactY;
       const limit = Math.min(chainEff.targets, targets.length);
+      if (limit > 0) {
+        emitFxEvent(state, 'lightning', {
+          x: impactX,
+          y: impactY,
+          intensity: 1.0,
+          color: '#93c5fd',
+          element: 'water'
+        });
+      }
       for (let i = 0; i < limit; i++) {
         const e = targets[i].enemy;
         if (e.dead) continue;
@@ -2614,6 +2727,13 @@
         const baseShatter = getScaledSynergyValue(cfg.shatterDamage, state.currentWave);
         const shatterDmg = Math.round(baseShatter * fixedProcMult);
         addFreezeVfx(state, primaryTarget.x, primaryTarget.y, primaryTarget.radius + 10);
+        emitFxEvent(state, 'freeze', {
+          x: primaryTarget.x,
+          y: primaryTarget.y,
+          intensity: frozen ? 1.1 : 0.9,
+          color: '#93c5fd',
+          element: 'water'
+        });
         pushFloatingText(state, primaryTarget.x, primaryTarget.y - 22, frozen ? '빙결!' : '쇄빙!', '#93c5fd', 0.95);
         applyDamage(state, primaryTarget, shatterDmg, {
           ignoreArmor: true,
@@ -2634,6 +2754,13 @@
         const quakeRadius = Math.round(cfg.quakeRadius * (1 + (proj.earthVeinAreaPct || 0)));
         const shredAmount = cfg.shredAmount + (proj.earthVeinShredBonus || 0);
         addQuakeVfx(state, impactX, impactY, quakeRadius);
+        emitFxEvent(state, 'quake', {
+          x: impactX,
+          y: impactY,
+          intensity: syn.tiers.earth >= 4 ? 1.2 : 0.95,
+          color: '#d6a46c',
+          element: 'earth'
+        });
         pushFloatingText(state, impactX, impactY - 24, '지진!', '#d6a46c', 0.95);
         const quakeDmg = cfg.damageRatio > 0 ? Math.round(proj.damage * cfg.damageRatio * baseProcMult) : 0;
 
@@ -2663,6 +2790,13 @@
         const baseBolt = getScaledSynergyValue(cfg.damage, state.currentWave);
         const boltDmg = Math.round(baseBolt * fixedProcMult);
         addLightningVfx(state, impactX, impactY, cfg.radius, '#c084fc');
+        emitFxEvent(state, 'lightning', {
+          x: impactX,
+          y: impactY,
+          intensity: 1.25,
+          color: '#c084fc',
+          element: 'harmony'
+        });
         pushFloatingText(state, impactX, impactY - 28, '오행 낙뢰!', '#e9d5ff', 1.05);
         for (let i = 0; i < enemySnap.length; i++) {
           const e = enemySnap[i];
@@ -2953,6 +3087,20 @@
           state.phase = 'gameover';
           state.selectedShopSlot = null;
           clearTowerAuraDebuffs(state);
+          emitFxEvent(state, 'leak', {
+            x: e.x,
+            y: e.y,
+            intensity: 1.5,
+            color: '#f43f5e',
+            element: null
+          });
+          emitFxEvent(state, 'defeat', {
+            x: e.x,
+            y: e.y,
+            intensity: 1.5,
+            color: '#f43f5e',
+            element: null
+          });
           showToast(state, e.name + ' 돌파! 수련처가 함락되었습니다.', 5.0);
           return;
         }
@@ -2969,12 +3117,26 @@
             instantDefeat: false
           };
         }
+        emitFxEvent(state, 'leak', {
+          x: e.x,
+          y: e.y,
+          intensity: e.isMidBoss ? 1.3 : 1.0,
+          color: '#f43f5e',
+          element: null
+        });
         pushFloatingText(state, e.x - 16, e.y - 12, '-' + e.livesCost + ' 생명', '#f43f5e', 1.05);
         if (state.lives <= 0) {
           state.defeatReason = 'lives_zero';
           state.phase = 'gameover';
           state.selectedShopSlot = null;
           clearTowerAuraDebuffs(state);
+          emitFxEvent(state, 'defeat', {
+            x: e.x,
+            y: e.y,
+            intensity: 1.3,
+            color: '#f43f5e',
+            element: null
+          });
           return;
         }
       }
@@ -3017,6 +3179,23 @@
 
     if (state.lives <= 0) {
       state.phase = 'gameover';
+      let hasDefeat = false;
+      for (let i = 0; i < state.fxEvents.length; i++) {
+        if (state.fxEvents[i].type === 'defeat') {
+          hasDefeat = true;
+          break;
+        }
+      }
+      if (!hasDefeat) {
+        const pd = getPathData(state.mapId);
+        emitFxEvent(state, 'defeat', {
+          x: pd ? pd.width * 0.5 : 480,
+          y: pd ? pd.height * 0.5 : 270,
+          intensity: 1.3,
+          color: '#f43f5e',
+          element: null
+        });
+      }
       return;
     }
 
@@ -3046,6 +3225,14 @@
 
       state.phase = 'victory';
       state.selectedShopSlot = null;
+      const pd = getPathData(state.mapId);
+      emitFxEvent(state, 'victory', {
+        x: pd ? pd.width * 0.5 : 480,
+        y: pd ? pd.height * 0.5 : 270,
+        intensity: 1.5,
+        color: '#fef08a',
+        element: null
+      });
       const msg = contractSummary
         ? '태고 마존 격파! ' + contractSummary + ' · ' + unlockNotice
         : '태고 마존 격파! ' + unlockNotice;
@@ -3185,7 +3372,8 @@
     applyDamage: applyDamage,
     updateBossAuras: updateBossAuras,
     pushVfx: pushVfx,
-    pushFloatingText: pushFloatingText
+    pushFloatingText: pushFloatingText,
+    drainFxEvents: drainFxEvents
   };
 
   // 구형 render.js 하위 호환용 PATH 동적 게터 (Art Team 갱신 전에도 크래시 0건 보장)

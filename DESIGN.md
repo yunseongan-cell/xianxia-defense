@@ -1,19 +1,20 @@
-# 선협 오행 진법 디펜스 — 설계 문서 (v0.4.1)
+# 선협 오행 진법 디펜스 — 설계 문서 (v0.4.2)
 
-> 로컬 `index.html` 더블클릭(`file://`) 실행 보장 (ES Module 미사용, 5파일 분리 단방향 구조 유지)
-
----
-
-## 1. 아키텍처 (5파일 분리 · 단방향 흐름)
-- **`data.js` (`window.GAME_DATA`)**: `version: '0.4.1'`, `CONFIG`, `REALMS`(Lv.1~5 + `DAESEUNG_CONFIG` Lv.6+ 무한), `MAPS` 2종(`windingValley` 33칸 / `taijiSpiral` 35칸) 외곽 영맥 좌표 + `SPIRIT_VEINS` 5속성(주속성 공명 전용), `BOSS_AFFIXES` 5종, `TRIBULATION_CURSES` 4종, `UNEXPECTED_EVENTS` 8종, 웨이브 비례 6종 전역 시너지(`{ base, perWave }`), 19종 전 진법 명시적 `primaryElement` (Tier 1 5종 · Tier 2 10종, 상점가=재료원가 100% 일치 · Tier 3 신화 4종, `+160g`), 기연 유물 8종, 15파 3막.
-- **`engine.js` (`window.GameEngine`)**: DOM 무의존 순수 시뮬레이션 (`schemaVersion: 3`). `getPathData(mapId)`/`isPathCell(col, row, mapId)` 동적 경로, `canBreakthroughRealm(state)`/`breakthroughRealm(state)` 경지 돌파 SSOT(15파 격파 후 대승 해금), `isTowerResonantWithVein(towerDef, vein)` 주속성 공명 전용 5영맥, 무한모드 신화 상한(최대 4기) 및 배치 상한(최대 20기) 단계 해방, 5종 보스 칭호 런타임, 8종 돌발 기연·심마(`phase: 'event'`) & 계약 정산, 천겁 재앙 4종, 전투 결산 `combatStats`(상호 배타 피해 집계 + `lastLeak`), FIFO 상한(`maxVfx=80`/`maxFloatingTexts=40`/`maxHazards=12`).
-- **`render.js` (`window.GameRender`)**: `state` 읽기 전용 DPR 캔버스 렌더러. 동적 맵 경로, 외곽 오행 영맥 공명/미공명 시각 분리, 보스 칭호 5종 시각 피드백, Tier 3 신화 오라, 6종 시너지 VFX.
-- **`ui.js` (`window.GameUI`)**: 비파괴 라이브 패치(`data-locked="1"` 이중 가드), 0파 `[맵 선택]`/`[입문·천겁]`/`[.curse-badge]`, 인라인 `[.boss-preview-bar]`(예고/칭호 분기), `[.realm-btn]`(단축키 `L`), `[.event-modal]`, 주속성 영맥 공명/미공명 인스펙터, `[조합표]` 모달, 승리/패배 전투 결산 리포트(`#result-report.battle-report`).
-- **`main.js`**: 단일 `state`, RAF 1회 등록(`dt <= 0.05s`, 2배속 서브스텝 2회), `[재시작]` 시 직전 난이도와 맵 모두 유지, `choice`/`event`/`codex`/`victory`/`gameover` 전역 입력 차단.
+> 로컬 `index.html` 더블클릭(`file://`) 실행 보장 (ES Module 미사용, 외부 에셋 0건, 단방향 모듈 분리 구조 유지)
 
 ---
 
-## 2. v0.4.1 핵심 시스템 규칙 (SSOT)
+## 1. 아키텍처 (6개 JS 모듈 분리 · 단방향 흐름)
+- **`data.js` (`window.GAME_DATA`)**: `version: '0.4.2'`, `CONFIG`, `REALMS`(Lv.1~5 + `DAESEUNG_CONFIG` Lv.6+ 무한), `MAPS` 2종(`windingValley` 33칸 / `taijiSpiral` 35칸) 외곽 영맥 좌표 + `SPIRIT_VEINS` 5속성(주속성 공명 전용), `BOSS_AFFIXES` 5종, `TRIBULATION_CURSES` 4종, `UNEXPECTED_EVENTS` 8종, 웨이브 비례 6종 전역 시너지(`{ base, perWave }`), 19종 전 진법 명시적 `primaryElement` (Tier 1 5종 · Tier 2 10종, 상점가=재료원가 100% 일치 · Tier 3 신화 4종, `+160g`), 기연 유물 8종, 15파 3막. *(v0.4.1 대비 밸런스 수치 0% 변경)*
+- **`engine.js` (`window.GameEngine`)**: DOM·Audio 무의존 순수 시뮬레이션 (`schemaVersion: 3`). `getPathData(mapId)`/`isPathCell(col, row, mapId)` 동적 경로, `canBreakthroughRealm(state)`/`breakthroughRealm(state)` 경지 돌파 SSOT(15파 격파 후 대승 해금), `isTowerResonantWithVein(towerDef, vein)` 주속성 공명 전용 5영맥, 무한모드 신화 상한(최대 4기) 및 배치 상한(최대 20기) 단계 해방, 5종 보스 칭호 런타임, 8종 돌발 기연·심마(`phase: 'event'`) & 계약 정산, 천겁 재앙 4종, 전투 결산 `combatStats`(상호 배타 피해 집계 + `lastLeak`), 순수 이벤트 큐 `state.fxEvents`(FIFO 상한 32) 및 `Engine.drainFxEvents(state)`, FIFO 상한(`maxVfx=80`/`maxFloatingTexts=40`/`maxHazards=12`).
+- **`render.js` (`window.GameRender`)**: `state` 읽기 전용 DPR 캔버스 렌더러. 동적 맵 경로, 외곽 오행 영맥 공명/미공명 시각 분리, 보스 칭호 5종 시각 피드백, Tier 3 신화 오라, 6종 시너지 VFX, 및 `pushFeelEvents(events)`/`resetFeel()` 로컬 타격감(고임팩트 셰이크 캡 `<= 7px`, 히트 플래시, 비네트).
+- **`ui.js` (`window.GameUI`)**: 비파괴 라이브 패치(`data-locked="1"` 이중 가드), 0파 `[맵 선택]`/`[입문·천겁]`/`[.curse-badge]`, 음소거 토글 `#btn-audio` (`syncAudioButton()`), 인라인 `[.boss-preview-bar]`(예고/칭호 분기), `[.realm-btn]`(단축키 `L`), `[.event-modal]`, 주속성 영맥 공명/미공명 인스펙터, `[조합표]` 모달, 승리/패배 전투 결산 리포트(`#result-report.battle-report`).
+- **`audio.js` (`window.GameAudio`)**: 외부 파일 0건의 순수 Web Audio 절차적 동양풍(오음계 `C-D-E-G-A`) 신시사이저. 전용 LCG PRNG(`Math.random()` 호출 0건), `DynamicsCompressorNode -> MasterGain(0.32) -> destination`, `MAX_VOICES = 8`(저우선순위 `>= 6` 선제 드롭, 이중 보이스 회수), 카테고리별 쿨다운, Autoplay `unlock()`, `localStorage('xianxia_td_muted')` 안전 가드.
+- **`main.js`**: 단일 `state`, RAF 1회 등록(`dt <= 0.05s`, 2배속 서브스텝 2회), 매 프레임 및 유저 클릭/단축키 액션 직후 `Engine.drainFxEvents(state)` → `GameAudio.handleEvents` + `GameRender.pushFeelEvents` 분배, 최초 `pointerdown`/`keydown` 오디오 `unlock()`, 모달 무관 전역 `M` 음소거 토글(한글 IME 대응), `[재시작]` 시 직전 난이도·맵 유지 + `GameRender.resetFeel()`.
+
+---
+
+## 2. v0.4.2 핵심 시스템 규칙 (SSOT)
 
 ### 2.1 롤체식 [영석 경지 돌파] (`REALMS` & `DAESEUNG_CONFIG`)
 | Lv | 경지명 | 비용 (입문) | 기본 배치 상한 | 기본 신화 상한 (입문/천겁) | 상점 2성 | 전역 패시브 (단일 대체값) |
@@ -67,3 +68,14 @@
 - 유출 시 `lastLeak = { wave, enemyId, enemyName, affixes, curseId, livesLost, instantDefeat }` 기록 (최종보스 유출 시 `state.lives = 0` 직전 `livesLost` 캡처).
 - `#result-overlay` 내부 `#result-report.battle-report`에 MVP TOP 3 진법, 전역 시너지 총 기여, 패배 돌파 원인(`.report-cause.is-defeat`) / 승리 해방 안내(`.report-cause.is-victory`) 표시.
 - 돌발 기연·심마 8종 및 천겁 재앙 4종(`철갑겁`, `질풍겁`, `혈재생겁`, `금령겁`) v0.4 규칙 100% 보존.
+
+### 2.5 동양풍 절차적 사운드 & 타격감 이벤트 파이프라인 (`v0.4.2`)
+- **순수 이벤트 큐 (`state.fxEvents`, FIFO 상한 `32`, `Engine.drainFxEvents(state)`):**
+  - 시뮬레이션 엔진은 `{ id, type, x, y, intensity, color, element }` 순수 데이터 객체만 적재하며 DOM·Audio·전역 RNG에 일절 의존하지 않음.
+  - 상한 `32` 초과 시 저우선순위(`hit`/`kill`)를 우선 제거(없으면 `shift()`).
+  - **발행 15종:** `hit`/`crit`(투사체 착탄 1회당 1회·상호배타), `kill`/`bossKill`(`isBoss || isMidBoss` 판별·상호배타), `bossSpawn`(`isBoss || isMidBoss`), `freeze`, `lightning`(태극빙뢰 연쇄 + 오행 낙뢰), `quake`, `leak`, `build`, `fuse`/`mythicFuse`(상호배타), `breakthrough`, `victory`, `defeat`(중복 차단). UI 보조 2종(`uiClick`, `error`)은 `main.js`에서 직접 재생.
+- **절차적 동양풍 Web Audio (`window.GameAudio`, `audio.js`):**
+  - 오음계(`C-D-E-G-A`) 기반 17종 합성 (`hit` 극저볼륨 `0.06` 낮은 목탁/죽간 35ms로 연사 귀 피로 차단).
+  - 전용 LCG PRNG로 `±5%` 피치 변주 및 1회 캐시 노이즈 버퍼 생성 (`Math.random()` 0건).
+  - `DynamicsCompressorNode → MasterGain(0.32) → destination`, `MAX_VOICES = 8`(저우선순위 `>= 6` 드롭), `onended` + `setTimeout` 이중 보이스 회수, 카테고리 쿨다운(`hit 80ms`, `kill 70ms`, `crit 95ms`, `freeze/lightning 110ms`, `quake 130ms`, `leak 160ms`, `uiClick 45ms`).
+  - 음소거 버튼 `#btn-audio` 및 모달 무관 전역 단축키 `M`(`e.code === 'KeyM' || e.key === 'm' || e.key === 'M'`), `localStorage('xianxia_td_muted')` 안전 저장.

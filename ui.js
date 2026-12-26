@@ -1,8 +1,8 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.4.1 — HUD / 경지 돌파 / 상점 / 돌발 이벤트 / 조합표 / 결산
+ * 선협 오행 진법 디펜스 v0.4.2 — HUD / 경지 돌파 / 상점 / 돌발 이벤트 / 조합표 / 결산 / 오디오 토글
  * --------------------------------------------------------------------------
  * - 비파괴 라이브 패치 유지 (data-locked="1" 이중 가드, phase: 'event' 전역 입력 차단)
- * - 0파 준비 바: [맵: 구곡 계곡/태극 회오리] + [입문/천겁] + [.curse-badge]
+ * - 0파 준비 바: [맵: 구곡 계곡/태극 회오리] + [입문/천겁] + [.curse-badge] + [#btn-audio]
  * - 웨이브 배너: 인라인 [.boss-preview-bar](예고/칭호 분기) + 보호막 게이지
  * - 상점 헤더: [.realm-btn] (canBreakthroughRealm / getMaxTowers / getMaxMythics SSOT)
  * - 주속성 영맥 공명·미공명 인스펙터 + 결과 모달 전투 결산 리포트(#result-report)
@@ -155,6 +155,7 @@
       btnWave: document.getElementById('btn-wave'),
       btnSpeed: document.getElementById('btn-speed'),
       btnPause: document.getElementById('btn-pause'),
+      btnAudio: document.getElementById('btn-audio'),
       btnRestart: document.getElementById('btn-restart'),
       synergyBar: document.getElementById('synergy-bar'),
       waveTitle: document.getElementById('wave-title'),
@@ -230,6 +231,11 @@
     dom.btnPause.addEventListener('click', function () {
       if (actions.togglePause) actions.togglePause();
     });
+    if (dom.btnAudio) {
+      dom.btnAudio.addEventListener('click', function () {
+        if (actions.toggleAudio) actions.toggleAudio();
+      });
+    }
     dom.btnRestart.addEventListener('click', function () {
       if (actions.restart) actions.restart();
     });
@@ -262,6 +268,17 @@
     });
 
     resetCache();
+    syncAudioButton();
+  }
+
+  function syncAudioButton() {
+    if (!dom.btnAudio) return;
+    const Audio = window.GameAudio;
+    const isMuted = Audio && typeof Audio.isMuted === 'function' ? Boolean(Audio.isMuted()) : false;
+    dom.btnAudio.textContent = isMuted ? '🔇' : '🔊';
+    dom.btnAudio.classList.toggle('is-muted', isMuted);
+    dom.btnAudio.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+    dom.btnAudio.title = isMuted ? '효과음 켜기 (M)' : '효과음 음소거/해제 (M)';
   }
 
   /* ------------------------------------------------------------------------
@@ -665,8 +682,8 @@
     const allLocked = Engine.areAllShopSlotsLocked(state);
     const tier2Pct = Math.round(Engine.getShopTier2Chance(state) * 100);
     dom.shopTierHint.textContent = tier2Pct > 0
-      ? '1~4 배치 · R 리롤 · L 경지 · C 조합표 · T2 등장 ' + tier2Pct + '%'
-      : '1~4 배치 · R 리롤 · L 경지 · C 조합표 · 축기(Lv.2)부터 T2 등장';
+      ? '1~4 배치 · R 리롤 · L 경지 · C 조합표 · M 음소거 · T2 ' + tier2Pct + '%'
+      : '1~4 배치 · R 리롤 · L 경지 · C 조합표 · M 음소거 · 축기(Lv.2) T2';
     if (allLocked) {
       dom.btnShopReroll.textContent = '전부 잠금됨';
     } else if (freeRerolls > 0) {
@@ -1342,6 +1359,7 @@
   window.GameUI = {
     init: init,
     sync: sync,
-    resetCache: resetCache
+    resetCache: resetCache,
+    syncAudioButton: syncAudioButton
   };
 })();
