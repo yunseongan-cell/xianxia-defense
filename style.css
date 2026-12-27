@@ -1,32 +1,32 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.5.0 — 수묵·청옥·금박 선협 UI 스타일시트
+ * 선협 오행 진법 디펜스 v0.5.2 — 수묵·청옥·금박·주홍 선협 4색 UI 스타일시트
  * --------------------------------------------------------------------------
- * - PC(1280×860) 최악 신화 인스펙터(각성 2열+제련+이동+보스바+유물) 포함 1화면 완결 수납
+ * - PC(1280×860) 최악 신화 인스펙터+보스 오버레이+유물 포함 1화면 완결 수납 (점프 0px)
  * - 모바일(390×844) 가로 오버플로우 0건(scrollWidth === 390) 보장
- * - 6단계 극의(.syn-pill.is-tier-6) · 3단 오디오(.btn-audio/.is-soft/.is-muted)
- * - 신화 분기 각성(.awaken-panel/.awaken-badge) · 제련(.refine-btn) · 이전(.move-btn)
+ * - 먹색(배경) · 청옥(활성/이동/맵) · 금박(경지/신화/영석) · 주홍 인장(전투/경고) 4색 체계
+ * - 6단계 극의(.syn-pill.is-tier-6) · 3단 SVG 오디오(.btn-audio) · 각성/제련/이전/공명경고
  * ========================================================================== */
 
 :root {
-  --bg-page: #070b11;
-  --bg-panel: #101722;
-  --bg-panel-soft: #162030;
-  --bg-card: #121b29;
-  --border-subtle: rgba(164, 186, 214, 0.16);
-  --border-gold: rgba(218, 192, 128, 0.28);
-  --border-strong: rgba(164, 186, 214, 0.34);
-  --text-main: #eff3fa;
-  --text-sub: #9eb0c9;
-  --accent-blue: #3b82f6;
+  --bg-page: #0a0b0e;
+  --bg-panel: #121418;
+  --bg-panel-soft: #1a1d23;
+  --bg-card: #15181e;
+  --border-subtle: rgba(214, 190, 140, 0.16);
+  --border-gold: rgba(218, 192, 128, 0.34);
+  --border-strong: rgba(214, 190, 140, 0.32);
+  --text-main: #f3efe6;
+  --text-sub: #a8a293;
+  --accent-blue: #2dd4bf;
   --accent-gold: #fef08a;
-  --accent-amber: #f59e0b;
+  --accent-amber: #e5b55c;
   --accent-jade: #2dd4bf;
-  --accent-cyan: #38bdf8;
+  --accent-cyan: #2dd4bf;
   --accent-red: #f43f5e;
-  --accent-cinnabar: #dc2626;
+  --accent-cinnabar: #b92b27;
   --accent-purple: #c084fc;
-  --radius-md: 11px;
-  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-sm: 7px;
   --font-sans: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-serif: "Noto Serif KR", "Batang", "Songti SC", "Pretendard", serif;
 }
@@ -43,9 +43,9 @@ body {
   max-width: 100%;
   overflow-x: hidden;
   background:
-    radial-gradient(circle at 20% 0%, rgba(45, 212, 191, 0.06) 0%, transparent 42%),
-    radial-gradient(circle at 80% 0%, rgba(218, 192, 128, 0.06) 0%, transparent 42%),
-    radial-gradient(circle at 50% 0%, #141e2e 0%, var(--bg-page) 68%);
+    radial-gradient(circle at 18% 0%, rgba(45, 212, 191, 0.05) 0%, transparent 40%),
+    radial-gradient(circle at 82% 0%, rgba(218, 192, 128, 0.08) 0%, transparent 44%),
+    radial-gradient(circle at 50% 0%, #171512 0%, var(--bg-page) 70%);
   color: var(--text-main);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -74,10 +74,10 @@ body {
   gap: 5px;
   flex-wrap: wrap;
   padding: 5.5px 9px;
-  background: linear-gradient(180deg, rgba(22, 32, 48, 0.92), rgba(14, 21, 32, 0.96));
+  background: linear-gradient(180deg, rgba(25, 23, 21, 0.96), rgba(15, 16, 19, 0.98));
   border: 1px solid var(--border-gold);
   border-radius: var(--radius-md);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(254, 240, 138, 0.08);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(254, 240, 138, 0.1);
 }
 
 .brand {
@@ -91,10 +91,10 @@ body {
 .brand-seal {
   width: 30px;
   height: 30px;
-  border-radius: 7px;
-  background: linear-gradient(145deg, #991b1b, #581014);
-  border: 1.5px solid rgba(254, 240, 138, 0.65);
-  box-shadow: 0 0 10px rgba(220, 38, 38, 0.35), inset 0 0 6px rgba(0, 0, 0, 0.45);
+  border-radius: 6px;
+  background: linear-gradient(145deg, #b92b27, #6b1414);
+  border: 1.5px solid rgba(254, 240, 138, 0.68);
+  box-shadow: 0 0 10px rgba(185, 43, 39, 0.42), inset 0 0 6px rgba(0, 0, 0, 0.48);
   color: var(--accent-gold);
   font-family: var(--font-serif);
   font-weight: 800;
@@ -116,7 +116,7 @@ body {
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: -0.02em;
-  color: #f8f5ec;
+  color: #f8f3e4;
 }
 
 .version-tag {
@@ -141,7 +141,7 @@ body {
   align-items: baseline;
   gap: 3.5px;
   padding: 3px 5.5px;
-  background: rgba(11, 17, 26, 0.78);
+  background: rgba(11, 12, 15, 0.84);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
 }
@@ -159,7 +159,7 @@ body {
 
 .stat-gold .stat-value { color: var(--accent-gold); }
 .stat-life .stat-value { color: #fb7185; }
-.stat-phase .stat-value { color: #93c5fd; }
+.stat-phase .stat-value { color: #5eead4; }
 .stat-towers .stat-value { color: var(--accent-jade); }
 .stat-towers.is-at-cap {
   border-color: rgba(244, 63, 94, 0.58);
@@ -185,13 +185,13 @@ body {
   align-items: center;
   padding: 3.5px 6px;
   border-radius: 999px;
-  background: linear-gradient(135deg, rgba(190, 18, 60, 0.28), rgba(127, 29, 29, 0.34));
+  background: linear-gradient(135deg, rgba(185, 43, 39, 0.3), rgba(107, 20, 20, 0.42));
   border: 1px solid rgba(251, 113, 133, 0.68);
   color: #fecdd3;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: -0.01em;
-  box-shadow: 0 0 10px rgba(244, 63, 94, 0.2);
+  box-shadow: 0 0 10px rgba(185, 43, 39, 0.24);
   cursor: help;
   white-space: nowrap;
 }
@@ -213,8 +213,8 @@ body {
 }
 
 .btn:hover:not(:disabled) {
-  background: #223047;
-  border-color: rgba(218, 192, 128, 0.58);
+  background: #242730;
+  border-color: rgba(218, 192, 128, 0.64);
 }
 
 .btn:active:not(:disabled) {
@@ -226,26 +226,27 @@ body {
   cursor: not-allowed;
 }
 
+/* 전투 시작 주홍 인장 버튼 (다크 SaaS 파랑 #2563eb 완전 제거) */
 .btn-primary {
-  background: linear-gradient(180deg, #2563eb, #1d4ed8);
-  border-color: #60a5fa;
-  color: #ffffff;
-  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.28);
+  background: linear-gradient(180deg, #b92b27, #8a1c1a);
+  border-color: rgba(254, 240, 138, 0.54);
+  color: #fff8eb;
+  box-shadow: 0 2px 10px rgba(185, 43, 39, 0.34), inset 0 1px 0 rgba(254, 240, 138, 0.22);
 }
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #3b82f6, #2563eb);
-  border-color: #93c5fd;
+  background: linear-gradient(180deg, #cf3530, #9f2220);
+  border-color: rgba(254, 240, 138, 0.82);
 }
 
-/* 0파 전장 맵 전환 버튼 */
+/* 0파 전장 맵 전환 버튼 (청옥 톤) */
 .btn-map {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.48);
-  color: #bae6fd;
+  background: rgba(45, 212, 191, 0.12);
+  border-color: rgba(45, 212, 191, 0.44);
+  color: #99f6e4;
 }
 .btn-map:hover:not(:disabled) {
-  background: rgba(56, 189, 248, 0.26);
-  border-color: #7dd3fc;
+  background: rgba(45, 212, 191, 0.22);
+  border-color: #5eead4;
 }
 
 /* 입문 / 천겁 토글 */
@@ -258,22 +259,24 @@ body {
   background: rgba(45, 212, 191, 0.24);
 }
 .btn-difficulty.is-hard {
-  background: rgba(244, 63, 94, 0.24);
-  border-color: rgba(244, 63, 94, 0.78);
+  background: rgba(185, 43, 39, 0.26);
+  border-color: rgba(251, 113, 133, 0.74);
   color: #fecdd3;
-  box-shadow: 0 0 10px rgba(244, 63, 94, 0.24);
+  box-shadow: 0 0 10px rgba(185, 43, 39, 0.26);
 }
 .btn-difficulty.is-hard:hover:not(:disabled) {
-  background: rgba(244, 63, 94, 0.34);
+  background: rgba(185, 43, 39, 0.38);
 }
 
+/* 조합표 버튼 (금박·고서 톤) */
 .btn-codex {
-  background: rgba(192, 132, 252, 0.14);
-  border-color: rgba(192, 132, 252, 0.44);
-  color: #e9d5ff;
+  background: rgba(218, 192, 128, 0.13);
+  border-color: rgba(218, 192, 128, 0.44);
+  color: #f5e6c4;
 }
 .btn-codex:hover:not(:disabled) {
-  background: rgba(192, 132, 252, 0.26);
+  background: rgba(218, 192, 128, 0.24);
+  border-color: rgba(254, 240, 138, 0.72);
 }
 
 .btn-endless {
@@ -285,10 +288,12 @@ body {
   background: linear-gradient(180deg, #a855f7, #7e22ce);
 }
 
+/* 배속·일시정지 활성 토글 (청옥 활성) */
 .btn-toggle[aria-pressed="true"] {
-  background: rgba(59, 130, 246, 0.25);
-  border-color: #60a5fa;
-  color: #dbeafe;
+  background: rgba(45, 212, 191, 0.22);
+  border-color: #2dd4bf;
+  color: #ccfbf1;
+  box-shadow: 0 0 8px rgba(45, 212, 191, 0.24);
 }
 
 /* 효과음 3단 볼륨 토글 SVG 아이콘 버튼 (#btn-audio: loud / soft / muted · 단축키 M) */
@@ -477,22 +482,22 @@ body {
 }
 
 .syn-pill.is-preview-up {
-  border-color: #38bdf8 !important;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.32), 0 0 10px rgba(56, 189, 248, 0.3);
-  color: #e0f2fe !important;
-  background: rgba(56, 189, 248, 0.2) !important;
+  border-color: #2dd4bf !important;
+  box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.3), 0 0 10px rgba(45, 212, 191, 0.28);
+  color: #ccfbf1 !important;
+  background: rgba(45, 212, 191, 0.2) !important;
 }
 
 .syn-pill.is-preview-count {
-  border-color: rgba(56, 189, 248, 0.55);
-  color: #bae6fd;
+  border-color: rgba(45, 212, 191, 0.52);
+  color: #99f6e4;
 }
 
-/* ---------- 중앙 전장 · 웨이브 배너 · 인라인 보스 예고 · 보스 체력/보호막바 ---------- */
+/* ---------- 중앙 전장 · 웨이브 배너 · 인라인 보스 예고 · 보스 오버레이 체력바 ---------- */
 .stage-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .wave-banner {
@@ -500,7 +505,7 @@ body {
   flex-direction: column;
   gap: 5px;
   padding: 6px 11px;
-  background: var(--bg-panel);
+  background: linear-gradient(180deg, rgba(21, 20, 19, 0.96), rgba(14, 15, 18, 0.98));
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
 }
@@ -514,9 +519,10 @@ body {
 }
 
 .wave-title {
-  font-size: 13px;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
   font-weight: 800;
-  color: #93c5fd;
+  color: #f3d98b;
   white-space: nowrap;
 }
 
@@ -526,7 +532,7 @@ body {
   align-items: center;
   padding: 2px 8px;
   border-radius: 999px;
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.16), rgba(244, 63, 94, 0.18));
+  background: linear-gradient(90deg, rgba(229, 181, 92, 0.16), rgba(185, 43, 39, 0.24));
   border: 1px solid rgba(251, 191, 36, 0.5);
   color: #fde68a;
   font-size: 11px;
@@ -608,21 +614,30 @@ body {
   color: #fecdd3;
 }
 
-/* 보스 강조 경고 배너 + 체력바 + [철갑] 보호막 게이지 */
+/* 보스 강조 경고 배너 + 체력바 + [철갑] 보호막 게이지 (캔버스 상단 반투명 오버레이 · 레이아웃 점프 0px) */
 .boss-bar {
-  margin-top: 1px;
-  padding: 5px 9px;
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  z-index: 6;
+  margin: 0;
+  padding: 5px 10px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(90deg, rgba(244, 63, 94, 0.2), rgba(159, 18, 57, 0.14));
-  border: 1px solid rgba(244, 63, 94, 0.58);
+  background: linear-gradient(90deg, rgba(16, 11, 14, 0.88), rgba(92, 18, 30, 0.8));
+  border: 1px solid rgba(251, 113, 133, 0.62);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(254, 240, 138, 0.12);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
 .boss-bar.is-midboss {
-  background: linear-gradient(90deg, rgba(251, 191, 36, 0.16), rgba(180, 83, 9, 0.12));
-  border-color: rgba(251, 191, 36, 0.55);
+  background: linear-gradient(90deg, rgba(18, 14, 10, 0.88), rgba(120, 56, 12, 0.78));
+  border-color: rgba(251, 191, 36, 0.6);
 }
 
 .boss-bar-head {
@@ -637,16 +652,17 @@ body {
   font-weight: 800;
   padding: 1.5px 7px;
   border-radius: 999px;
-  background: #e11d48;
-  color: #ffffff;
+  background: #b92b27;
+  color: #fff8eb;
 }
 
 .boss-bar.is-midboss .boss-alert-badge {
-  background: #d97706;
-  color: #ffffff;
+  background: #b45309;
+  color: #fff8eb;
 }
 
 .boss-bar-name {
+  font-family: var(--font-serif);
   font-size: 12.5px;
   font-weight: 800;
   color: var(--text-main);
@@ -667,21 +683,21 @@ body {
 .boss-hp-track {
   position: relative;
   width: 100%;
-  height: 8px;
+  height: 7px;
   border-radius: 999px;
-  background: rgba(8, 12, 20, 0.85);
+  background: rgba(8, 10, 14, 0.86);
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(254, 240, 138, 0.16);
 }
 
 .boss-hp-fill {
   height: 100%;
-  background: linear-gradient(90deg, #e11d48, #fb7185, #fef08a);
+  background: linear-gradient(90deg, #b92b27, #fb7185, #fef08a);
   transition: width 0.08s linear;
 }
 
 .boss-bar.is-midboss .boss-hp-fill {
-  background: linear-gradient(90deg, #d97706, #fbbf24, #fef08a);
+  background: linear-gradient(90deg, #b45309, #f59e0b, #fef08a);
 }
 
 /* [철갑] 청백색 보호막 오버레이 게이지 */
@@ -690,26 +706,23 @@ body {
   top: 0;
   left: 0;
   height: 100%;
-  background: linear-gradient(90deg, rgba(224, 242, 254, 0.85), rgba(56, 189, 248, 0.88));
-  box-shadow: 0 0 8px rgba(125, 211, 252, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  background: linear-gradient(90deg, rgba(224, 242, 254, 0.85), rgba(45, 212, 191, 0.88));
+  box-shadow: 0 0 8px rgba(94, 234, 212, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   border-right: 1.5px solid #ffffff;
   pointer-events: none;
   transition: width 0.08s linear;
 }
 
-/* 전장 캔버스 프레임: PC(1280×860) 최악 신화 인스펙터+보스바+유물 1화면 수납용 동적 16:9 스케일 */
+/* 전장 캔버스 프레임: 보스바 오버레이화로 출현·처치 시 레이아웃 점프 0px & 전장 면적 상시 확보 */
 .canvas-frame {
-  width: min(100%, 960px, max(520px, calc((100vh - 478px) * 16 / 9)));
+  position: relative;
+  width: min(100%, 960px, max(540px, calc((100vh - 462px) * 16 / 9)));
   margin: 0 auto;
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 1.5px solid var(--border-gold);
-  background: #0a0e16;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(254, 240, 138, 0.08);
-}
-
-.stage-section:has(#boss-bar:not(.hidden)) .canvas-frame {
-  width: min(100%, 960px, max(480px, calc((100vh - 526px) * 16 / 9)));
+  background: #0a0c10;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.56), inset 0 0 0 1px rgba(254, 240, 138, 0.1);
 }
 
 #game-canvas {
@@ -730,7 +743,7 @@ body {
 
 .shop-panel,
 .inspector-panel {
-  background: linear-gradient(180deg, rgba(18, 26, 39, 0.96), rgba(13, 19, 30, 0.98));
+  background: linear-gradient(180deg, rgba(21, 20, 19, 0.96), rgba(14, 15, 18, 0.98));
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 8px 10px;
@@ -738,6 +751,7 @@ body {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.06);
 }
 
 .panel-head {
@@ -881,9 +895,9 @@ body {
 }
 
 .shop-card.is-selected {
-  border-color: #38bdf8;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.32);
-  background: #19283e;
+  border-color: #2dd4bf;
+  box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.28);
+  background: #152423;
 }
 
 .shop-card.is-tier2 {
@@ -1417,8 +1431,8 @@ body {
 }
 
 .fusion-btn:hover:not(:disabled) {
-  border-color: #38bdf8;
-  background: #1b2a42;
+  border-color: #2dd4bf;
+  background: #1d2629;
 }
 
 .fusion-btn:disabled {
@@ -2084,8 +2098,7 @@ body {
 
 /* ---------- 태블릿 / 좁은 창 (<= 960px) ---------- */
 @media (max-width: 960px) {
-  .canvas-frame,
-  .stage-section:has(#boss-bar:not(.hidden)) .canvas-frame {
+  .canvas-frame {
     width: 100%;
     max-width: 960px;
   }
@@ -2223,15 +2236,28 @@ body {
   }
 
   .boss-bar {
-    padding: 6px 8px;
+    top: 5px;
+    left: 6px;
+    right: 6px;
+    padding: 4px 7px;
+    gap: 3px;
+  }
+
+  .boss-alert-badge {
+    font-size: 9px;
+    padding: 1px 5px;
   }
 
   .boss-bar-name {
-    font-size: 11.5px;
+    font-size: 11px;
   }
 
   .boss-bar-hp {
-    font-size: 10.5px;
+    font-size: 10px;
+  }
+
+  .boss-hp-track {
+    height: 6px;
   }
 
   .shop-panel,

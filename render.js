@@ -1,12 +1,12 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.5.0 — 수묵 선협 캔버스 렌더러 (window.GameRender)
+ * 선협 오행 진법 디펜스 v0.5.2 — 수묵 선협 캔버스 렌더러 (window.GameRender)
  * --------------------------------------------------------------------------
  * - state 절대 수정 금지 (100% 읽기 전용 · 비결정론 난수 호출 0건)
  * - 오프스크린 캔버스 캐싱(mapId/DPR 키): 수묵 산수 배경 · 한지 결 · 돌길 경로 60fps 보장
  * - 동적 맵(구곡 계곡 / 태극 회오리 중앙 수련처 태극진 핵) + 외곽 오행 영맥 주속성 공명/비공명 연출
  * - Tier 1 오행 문양 · Tier 2 이중 합진 · Tier 3 신화 4종 2D 아트 + 2택1 분기 각성 오라 · 제련 별(★1~★5)
  * - 요수 11종 실루엣 + 보스 칭호 5종 + [팔문금쇄] 취약 표식 + 준비 단계 진법 이전 호버 프리뷰
- * - 로컬 타격감(feelState): 결정론적 마이크로 셰이크 · 수묵 충격파(awaken/refine/move 포함) · 외곽 비네트
+ * - 로컬 타격감(feelState): 결정론적 셰이크 · 수묵 충격파 · 외곽 비네트 · 타워 발사 반동 · 적 피격 플래시
  * ========================================================================== */
 
 (function () {
@@ -27,9 +27,12 @@
   const FONT_SANS = '"Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif';
   const FONT_SERIF = '"Noto Serif KR", "Batang", "Songti SC", "Pretendard", serif';
 
-  // v0.4.2 로컬 타격감 상태 (state 절대 불변 · 전용 LCG · 프레임 독립 감쇠)
+  // v0.4.2~v0.5.2 로컬 타격감 상태 (state 절대 불변 · 전용 LCG · 프레임 독립 감쇠)
   const FEEL_MAX_AMP = 7.0;
   const FEEL_MAX_EFFECTS = 24;
+  const TOWER_RECOIL_DURATION = 0.11;
+  const TOWER_RECOIL_MAX_PX = 3.8;
+  const ENEMY_FLASH_DURATION = 0.065;
 
   const feelState = {
     lastNowSec: 0,
@@ -41,7 +44,9 @@
     vignetteTimer: 0,
     vignetteDuration: 0,
     vignetteColor: '#fef08a',
-    effects: []
+    effects: [],
+    towerAnim: new Map(),
+    enemyAnim: new Map()
   };
 
   function nextFeelRand() {
@@ -59,6 +64,8 @@
     feelState.vignetteDuration = 0;
     feelState.vignetteColor = '#fef08a';
     feelState.effects.length = 0;
+    feelState.towerAnim.clear();
+    feelState.enemyAnim.clear();
   }
 
   function triggerShake(amp, duration) {
@@ -302,6 +309,91 @@
         feelState.effects.splice(i, 1);
       }
     }
+    return dt;
+  }
+
+  function inferTowerAimAngle(state, tower, fallbackAngle) {
+    let bestDist = Infinity;
+    let bestAngle = fallbackAngle;
+    const projs = state.projectiles || [];
+    for (let i = 0; i < projs.length; i++) {
+      const p = projs[i];
+      if (!p || p.towerId !== tower.id) continue;
+      const d = Math.hypot((p.x || 0) - tower.x, (p.y || 0) - tower.y);
+      if (d < bestDist && d < 64) {
+        bestDist = d;
+        const tx = typeof p.targetX === 'number' ? p.targetX : p.x;
+        const ty = typeof p.targetY === 'number' ? p.targetY : p.y;
+        if (Math.hypot(tx - tower.x, ty - tower.y) > 2) {
+          bestAngle = Math.atan2(ty - tower.y, tx - tower.x);
+        }
+      }
+    }
+    if (bestDist < Infinity) return bestAngle;
+    const enemies = state.enemies || [];
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e || e.dead) continue;
+      const d = Math.hypot(e.x - tower.x, e.y - tower.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestAngle = Math.atan2(e.y - tower.y, e.x - tower.x);
+      }
+    }
+    return bestAngle;
+  }
+
+  // v0.5.2 로컬 타워 발사 반동 + 적 피격 백색 플래시 (state 100% 읽기 전용 · DoT 미세틱 필터링)
+  function updateEntityAnims(state, dt) {
+    const towers = state.towers || [];
+    const aliveTowerIds = new Set();
+    for (let i = 0; i < towers.length; i++) {
+      const t = towers[i];
+      aliveTowerIds.add(t.id);
+      const cd = typeof t.cooldown === 'number' ? t.cooldown : 0;
+      let rec = feelState.towerAnim.get(t.id);
+      if (!rec) {
+        rec = { prevCooldown: cd, recoil: 0, angle: -Math.PI * 0.5 };
+        feelState.towerAnim.set(t.id, rec);
+      } else {
+        if (cd > rec.prevCooldown + 0.05) {
+          rec.recoil = 1.0;
+          rec.angle = inferTowerAimAngle(state, t, rec.angle);
+        } else if (rec.recoil > 0 && dt > 0) {
+          rec.recoil = Math.max(0, rec.recoil - dt / TOWER_RECOIL_DURATION);
+        }
+        rec.prevCooldown = cd;
+      }
+    }
+    feelState.towerAnim.forEach(function (_, id) {
+      if (!aliveTowerIds.has(id)) feelState.towerAnim.delete(id);
+    });
+
+    const enemies = state.enemies || [];
+    const aliveEnemyIds = new Set();
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e || e.dead) continue;
+      aliveEnemyIds.add(e.id);
+      const pool = Math.max(0, e.hp || 0) + Math.max(0, e.shield || 0);
+      let rec = feelState.enemyAnim.get(e.id);
+      if (!rec) {
+        rec = { prevPool: pool, flashTimer: 0 };
+        feelState.enemyAnim.set(e.id, rec);
+      } else {
+        const lost = rec.prevPool - pool;
+        const directHitThreshold = Math.max(8, (e.maxHp || 100) * 0.015);
+        if (lost >= directHitThreshold) {
+          rec.flashTimer = ENEMY_FLASH_DURATION;
+        } else if (rec.flashTimer > 0 && dt > 0) {
+          rec.flashTimer = Math.max(0, rec.flashTimer - dt);
+        }
+        rec.prevPool = pool;
+      }
+    }
+    feelState.enemyAnim.forEach(function (_, id) {
+      if (!aliveEnemyIds.has(id)) feelState.enemyAnim.delete(id);
+    });
   }
 
   function getShakeOffset(nowSec) {
@@ -1029,18 +1121,20 @@
           }
           ctx.shadowBlur = 0;
 
-          // ✦공명 표식 (위압 오라·제련 별 겹침 방지 · Tier 3 신화 하단 여유 확보 · 경계 안전 클램프)
+          // ✦공명 표식 (v0.5.2 캔버스 텍스트 다이어트: 비선택 시 '✦' 아이콘, 선택 시 '✦공명' 표시)
           const hasRefineStars = Boolean(occTower && (occTower.refineLevel || 0) > 0);
+          const isSelectedVeinTower = Boolean(occTower && state.selectedTowerId === occTower.id);
+          const veinPillText = isSelectedVeinTower ? '✦공명' : '✦';
           const badgeY = (occTower && occTower.debuffedByAura && !hasRefineStars)
             ? (y0 + 9)
             : (y0 + cs - 5);
-          const badgeX = (occTower && occTower.debuffedByAura && hasRefineStars)
-            ? (x0 + cs - 17)
-            : (x0 + cs - 20);
-          drawClampedPillLabel('✦공명', badgeX, badgeY, color, hexToRgba(color, 0.72), {
+          const badgeX = isSelectedVeinTower
+            ? ((occTower && occTower.debuffedByAura && hasRefineStars) ? (x0 + cs - 17) : (x0 + cs - 20))
+            : (x0 + cs - 10);
+          drawClampedPillLabel(veinPillText, badgeX, badgeY, color, hexToRgba(color, 0.72), {
             font: '800 9px ' + FONT_SANS,
-            padX: 4,
-            height: 13,
+            padX: isSelectedVeinTower ? 4 : 3.5,
+            height: 12.5,
             radius: 4,
             bgColor: 'rgba(8, 12, 20, 0.88)'
           });
@@ -1667,8 +1761,17 @@
         ctx.stroke();
       }
 
-      // 3) 타워 본체 받침 & 도형
+      // 3) 타워 본체 받침 & 도형 (v0.5.2 로컬 발사 반동 3.8px 킥백 적용)
       const radius = def.tier === 3 ? 19.5 : (def.tier === 2 ? 18 : 16.5);
+      const tAnim = feelState.towerAnim.get(t.id);
+      const recoilMag = (tAnim && tAnim.recoil > 0.01) ? (tAnim.recoil * tAnim.recoil * TOWER_RECOIL_MAX_PX) : 0;
+      const recoilX = recoilMag > 0 ? (-Math.cos(tAnim.angle) * recoilMag) : 0;
+      const recoilY = recoilMag > 0 ? (-Math.sin(tAnim.angle) * recoilMag) : 0;
+
+      ctx.save();
+      if (recoilX !== 0 || recoilY !== 0) {
+        ctx.translate(recoilX, recoilY);
+      }
       if (isMovingSource) {
         ctx.globalAlpha = 0.82;
       }
@@ -1740,6 +1843,7 @@
           ctx.fillText('★', t.x, t.y - 16);
         }
       }
+      ctx.restore();
 
       // 3-b) 진법 이전 원본 타워 배지 (자기 칸 호버 시 '제자리 취소', 그 외 '이동 중' · 경계 클램프)
       if (isMovingSource) {
@@ -1765,7 +1869,7 @@
         );
       }
 
-      // 4) [위압] 보스 오라 둔화 디버프 표시 (tower.debuffedByAura)
+      // 4) [위압] 보스 오라 둔화 디버프 표시 (tower.debuffedByAura · v0.5.2 캔버스 텍스트 다이어트: ▼ 축약)
       if (t.debuffedByAura) {
         const auraPulse = 0.65 + 0.35 * Math.sin(nowSec * 8 + t.id);
         ctx.save();
@@ -1777,19 +1881,18 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // 보라/붉은 압박 하향 표식 (하단 외곽 row=8 클리핑 및 공명+제련 동시 겹침 방지)
         const veinOnCell = Engine.getTowerVeinBonus ? Engine.getTowerVeinBonus(t, state) : null;
         const shiftLeftForResonance = Boolean(refineLv > 0 && veinOnCell && veinOnCell.resonant);
-        const auraLabelX = shiftLeftForResonance ? (t.x - 15) : t.x;
-        const auraLabelY = t.row === DATA.map.rows - 1 ? (t.y - radius - 9) : (t.y + radius + 9);
-        ctx.fillStyle = '#e879f9';
+        const auraLabelX = shiftLeftForResonance ? (t.x - 14) : t.x;
+        const auraLabelY = t.row === DATA.map.rows - 1 ? (t.y - radius - 8) : (t.y + radius + 8);
+        ctx.fillStyle = '#f472b6';
         ctx.font = '800 10px ' + FONT_SANS;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.strokeStyle = 'rgba(10, 12, 20, 0.9)';
         ctx.lineWidth = 2.5;
-        ctx.strokeText('▼위압', auraLabelX, auraLabelY);
-        ctx.fillText('▼위압', auraLabelX, auraLabelY);
+        ctx.strokeText('▼', auraLabelX, auraLabelY);
+        ctx.fillText('▼', auraLabelX, auraLabelY);
         ctx.restore();
       }
 
@@ -2625,8 +2728,21 @@
       ctx.ellipse(e.x, e.y + e.radius * 0.62, e.radius * 0.85, e.radius * 0.35, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 6) 요수 고유 실루엣 본체
+      // 6) 요수 고유 실루엣 본체 + v0.5.2 로컬 피격 백색 플래시 (0.065초 · DoT 필터링)
       drawEnemySilhouette(e, heading, nowSec);
+      const eAnim = feelState.enemyAnim.get(e.id);
+      if (eAnim && eAnim.flashTimer > 0) {
+        const fRatio = Math.max(0, Math.min(1, eAnim.flashTimer / ENEMY_FLASH_DURATION));
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 250, 238, ' + (0.72 * fRatio).toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.radius * 0.96, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(254, 240, 138, ' + (0.85 * fRatio).toFixed(2) + ')';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // 7) [분열] 미사용 분열 임계치 공전 보라 핵 표시 (시각 예고)
       if (affixes.indexOf('split') !== -1 && e.splitThresholdsUsed) {
@@ -3338,7 +3454,8 @@
     const W = DATA.map.width;
     const H = DATA.map.height;
 
-    updateFeel(nowSec);
+    const dt = updateFeel(nowSec);
+    updateEntityAnims(state, dt);
     const shake = getShakeOffset(nowSec);
 
     // 외곽 심(Seam) 노출 차단: translate 직전 캔버스 전체 배경 채움
