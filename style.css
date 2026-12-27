@@ -1,5 +1,5 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.5.2 — 수묵·청옥·금박·주홍 선협 4색 UI 스타일시트
+ * 선협 오행 진법 디펜스 v0.6.0 — 수묵·청옥·금박·주홍 선협 4색 UI 스타일시트
  * --------------------------------------------------------------------------
  * - PC(1280×860) 최악 신화 인스펙터+보스 오버레이+유물 포함 1화면 완결 수납 (점프 0px)
  * - 모바일(390×844) 가로 오버플로우 0건(scrollWidth === 390) 보장
@@ -865,11 +865,11 @@ body {
 
 /* 화신(Lv.5) 도달 후 15파 격파 전 대승 봉인 상태 */
 .realm-btn.is-locked {
-  background: linear-gradient(135deg, rgba(32, 26, 48, 0.92), rgba(18, 24, 38, 0.95));
+  background: linear-gradient(135deg, rgba(30, 25, 22, 0.94), rgba(18, 17, 19, 0.96));
   border: 1px dashed rgba(218, 192, 128, 0.5);
   color: #d6c598;
   opacity: 0.92;
-  box-shadow: inset 0 0 12px rgba(192, 132, 252, 0.12);
+  box-shadow: inset 0 0 12px rgba(218, 192, 128, 0.1);
 }
 
 .realm-btn.is-locked .realm-btn-main {
@@ -877,7 +877,7 @@ body {
 }
 
 .realm-btn.is-locked .realm-btn-meta {
-  color: #a9b8cf;
+  color: #b5aa95;
 }
 
 .shop-grid {
@@ -904,7 +904,7 @@ body {
 
 .shop-card:hover:not(.is-sold) {
   border-color: rgba(218, 192, 128, 0.58);
-  background: #182336;
+  background: #201f23;
 }
 
 .shop-card.is-selected {
@@ -1966,7 +1966,7 @@ body {
 }
 
 .battle-report {
-  background: linear-gradient(180deg, rgba(16, 24, 38, 0.94), rgba(10, 15, 25, 0.98));
+  background: linear-gradient(180deg, rgba(22, 20, 22, 0.96), rgba(13, 12, 14, 0.98));
   border: 1px solid rgba(218, 192, 128, 0.34);
   border-radius: 10px;
   padding: 9px 11px;

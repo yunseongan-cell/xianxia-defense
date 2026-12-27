@@ -1,12 +1,12 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.5.2 — 수묵 선협 캔버스 렌더러 (window.GameRender)
+ * 선협 오행 진법 디펜스 v0.6.0 — 수묵 선협 캔버스 렌더러 (window.GameRender)
  * --------------------------------------------------------------------------
  * - state 절대 수정 금지 (100% 읽기 전용 · 비결정론 난수 호출 0건)
  * - 오프스크린 캔버스 캐싱(mapId/DPR 키): 수묵 산수 배경 · 한지 결 · 돌길 경로 60fps 보장
  * - 동적 맵(구곡 계곡 / 태극 회오리 중앙 수련처 태극진 핵) + 외곽 오행 영맥 주속성 공명/비공명 연출
- * - Tier 1 오행 문양 · Tier 2 이중 합진 · Tier 3 신화 4종 2D 아트 + 2택1 분기 각성 오라 · 제련 별(★1~★5)
- * - 요수 11종 실루엣 + 보스 칭호 5종 + [팔문금쇄] 취약 표식 + 준비 단계 진법 이전 호버 프리뷰
- * - 로컬 타격감(feelState): 결정론적 셰이크 · 수묵 충격파 · 외곽 비네트 · 타워 발사 반동 · 적 피격 플래시
+ * - Tier 1 오행 문양 · Tier 2 이중 합진 · Tier 3 신화 5종 2D 아트(만독청림 포함) + 10각성 오라 · 제련 별
+ * - 요수 11종 실루엣 + 보스 칭호 5종 + 취약 표식 + 준비 단계 진법 이전 호버 프리뷰
+ * - 로컬 타격감(feelState): 결정론적 셰이크 · 수묵 충격파 · 타워 반동(lastTargetX/Y) · 보스 피격 플래시
  * ========================================================================== */
 
 (function () {
@@ -27,12 +27,13 @@
   const FONT_SANS = '"Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif';
   const FONT_SERIF = '"Noto Serif KR", "Batang", "Songti SC", "Pretendard", serif';
 
-  // v0.4.2~v0.5.2 로컬 타격감 상태 (state 절대 불변 · 전용 LCG · 프레임 독립 감쇠)
+  // v0.4.2~v0.6.0 로컬 타격감 상태 (state 절대 불변 · 전용 LCG · 프레임 독립 감쇠)
   const FEEL_MAX_AMP = 7.0;
   const FEEL_MAX_EFFECTS = 24;
   const TOWER_RECOIL_DURATION = 0.11;
   const TOWER_RECOIL_MAX_PX = 3.8;
   const ENEMY_FLASH_DURATION = 0.065;
+  const MAX_PENDING_HIT_POINTS = 24;
 
   const feelState = {
     lastNowSec: 0,
@@ -45,6 +46,7 @@
     vignetteDuration: 0,
     vignetteColor: '#fef08a',
     effects: [],
+    pendingHitPoints: [],
     towerAnim: new Map(),
     enemyAnim: new Map()
   };
@@ -64,6 +66,7 @@
     feelState.vignetteDuration = 0;
     feelState.vignetteColor = '#fef08a';
     feelState.effects.length = 0;
+    feelState.pendingHitPoints.length = 0;
     feelState.towerAnim.clear();
     feelState.enemyAnim.clear();
   }
@@ -118,6 +121,14 @@
       const fxX = hasPos ? ev.x : W * 0.5;
       const fxY = hasPos ? ev.y : H * 0.5;
       const color = ev.color || null;
+
+      // 직타(hit / crit) 좌표는 로컬 피격 플래시 큐에 기록 (DoT 미세틱은 fxEvent 미발행 -> 스트로브 0건)
+      if ((type === 'hit' || type === 'crit') && hasPos) {
+        if (feelState.pendingHitPoints.length >= MAX_PENDING_HIT_POINTS) {
+          feelState.pendingHitPoints.shift();
+        }
+        feelState.pendingHitPoints.push({ x: fxX, y: fxY });
+      }
 
       // hit / kill: 멀미 방지를 위해 셰이크 절대 0px
       if (type === 'hit' || type === 'kill') {
@@ -322,8 +333,8 @@
       const d = Math.hypot((p.x || 0) - tower.x, (p.y || 0) - tower.y);
       if (d < bestDist && d < 64) {
         bestDist = d;
-        const tx = typeof p.targetX === 'number' ? p.targetX : p.x;
-        const ty = typeof p.targetY === 'number' ? p.targetY : p.y;
+        const tx = typeof p.lastTargetX === 'number' ? p.lastTargetX : p.x;
+        const ty = typeof p.lastTargetY === 'number' ? p.lastTargetY : p.y;
         if (Math.hypot(tx - tower.x, ty - tower.y) > 2) {
           bestAngle = Math.atan2(ty - tower.y, tx - tower.x);
         }
@@ -343,7 +354,7 @@
     return bestAngle;
   }
 
-  // v0.5.2 로컬 타워 발사 반동 + 적 피격 백색 플래시 (state 100% 읽기 전용 · DoT 미세틱 필터링)
+  // v0.6.0 로컬 타워 발사 반동 + 적 피격 백색 플래시 (state 100% 읽기 전용 · 보스 직타 100% 발동 · DoT 0스트로브)
   function updateEntityAnims(state, dt) {
     const towers = state.towers || [];
     const aliveTowerIds = new Set();
@@ -382,7 +393,7 @@
         feelState.enemyAnim.set(e.id, rec);
       } else {
         const lost = rec.prevPool - pool;
-        const directHitThreshold = Math.max(8, (e.maxHp || 100) * 0.015);
+        const directHitThreshold = Math.min(45, Math.max(8, (e.maxHp || 100) * 0.015));
         if (lost >= directHitThreshold) {
           const isBossEnemy = Boolean(e.isBoss || e.isFinalBoss || e.isMidBoss);
           rec.flashTimer = isBossEnemy ? 0.085 : ENEMY_FLASH_DURATION;
@@ -392,6 +403,37 @@
         rec.prevPool = pool;
       }
     }
+
+    // hit/crit fxEvent 좌표 직접 매칭 (저피해 직타도 보스전 100% 번쩍임 보장)
+    if (feelState.pendingHitPoints.length > 0 && enemies.length > 0) {
+      for (let h = 0; h < feelState.pendingHitPoints.length; h++) {
+        const pt = feelState.pendingHitPoints[h];
+        let bestEnemy = null;
+        let bestDist = Infinity;
+        for (let i = 0; i < enemies.length; i++) {
+          const e = enemies[i];
+          if (!e || e.dead) continue;
+          const matchR = Math.max(26, (e.radius || 14) + 14);
+          const d = Math.hypot((e.x || 0) - pt.x, (e.y || 0) - pt.y);
+          if (d <= matchR && d < bestDist) {
+            bestDist = d;
+            bestEnemy = e;
+          }
+        }
+        if (bestEnemy) {
+          const rec = feelState.enemyAnim.get(bestEnemy.id);
+          if (rec) {
+            const isBossEnemy = Boolean(bestEnemy.isBoss || bestEnemy.isFinalBoss || bestEnemy.isMidBoss);
+            const dur = isBossEnemy ? 0.085 : ENEMY_FLASH_DURATION;
+            if (dur > rec.flashTimer) rec.flashTimer = dur;
+          }
+        }
+      }
+      feelState.pendingHitPoints.length = 0;
+    } else if (feelState.pendingHitPoints.length > 0) {
+      feelState.pendingHitPoints.length = 0;
+    }
+
     feelState.enemyAnim.forEach(function (_, id) {
       if (!aliveEnemyIds.has(id)) feelState.enemyAnim.delete(id);
     });
@@ -1511,7 +1553,7 @@
     ctx.restore();
   }
 
-  // Tier 3 신화 4종 전용 프로시저럴 2D 아트워크
+  // Tier 3 신화 5종 전용 프로시저럴 2D 아트워크
   function drawMythicArt(t, def, nowSec, awDef) {
     const x = t.x;
     const y = t.y;
@@ -1566,8 +1608,8 @@
         ctx.stroke();
         ctx.restore();
       }
-    } else if (id === 'metal+water+wood') {
-      // ★ 태극빙뢰(太極氷雷): 회전 빙정 6각 결정 + 번개 호 + 태극 위성
+    } else if (id === 'earth+metal+water') {
+      // ★ 태극빙뢰(太極氷雷 · 금+수+토): 회전 빙정 6각 결정 + 번개 호 + 금·토 결정점
       ctx.save();
       ctx.rotate(-nowSec * 0.75);
       ctx.strokeStyle = 'rgba(147, 197, 253, 0.78)';
@@ -1578,8 +1620,8 @@
         ctx.moveTo(Math.cos(a) * 18, Math.sin(a) * 18);
         ctx.lineTo(Math.cos(a) * 27.5, Math.sin(a) * 27.5);
         ctx.stroke();
-        // 결정 끝점
-        ctx.fillStyle = k % 2 === 0 ? '#e0f2fe' : '#2dd4bf';
+        // 결정 끝점 (빙정/금박 교차)
+        ctx.fillStyle = k % 2 === 0 ? '#e0f2fe' : '#fef08a';
         ctx.beginPath();
         ctx.arc(Math.cos(a) * 27.5, Math.sin(a) * 27.5, 2.2, 0, Math.PI * 2);
         ctx.fill();
@@ -1655,6 +1697,42 @@
         ctx.fillRect(pts[k][0] - 2.6, pts[k][1] - 2.6, 5.2, 5.2);
         ctx.strokeRect(pts[k][0] - 2.6, pts[k][1] - 2.6, 5.2, 5.2);
       }
+    } else if (id === 'fire+water+wood') {
+      // ★ 만독청림(萬毒靑林 · 목+화+수): 청옥 8엽 독림 덩굴 만다라 + 3색(청옥·주홍·빙청) 포자 공전
+      ctx.save();
+      ctx.rotate(nowSec * 0.55);
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.56)';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let k = 0; k < 8; k++) {
+        ctx.save();
+        ctx.rotate((Math.PI * 2 * k) / 8);
+        ctx.fillStyle = k % 2 === 0 ? 'rgba(45, 212, 191, 0.78)' : 'rgba(163, 230, 53, 0.62)';
+        ctx.beginPath();
+        ctx.moveTo(0, -28.8);
+        ctx.quadraticCurveTo(4.4, -22.5, 0, -18.2);
+        ctx.quadraticCurveTo(-4.4, -22.5, 0, -28.8);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 역회전 삼색 독안개 포자 구슬 (청옥 · 수청 · 화홍)
+      ctx.rotate(-nowSec * 1.35);
+      const venomOrbs = ['#2dd4bf', '#60a5fa', '#ff5a36'];
+      for (let k = 0; k < 3; k++) {
+        const a = (Math.PI * 2 * k) / 3;
+        ctx.fillStyle = venomOrbs[k];
+        ctx.shadowColor = venomOrbs[k];
+        ctx.shadowBlur = 7;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 24.5, Math.sin(a) * 24.5, 2.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.shadowBlur = 0;
     } else {
       // 폴백 신화 오라
       ctx.rotate(nowSec * 0.9);
