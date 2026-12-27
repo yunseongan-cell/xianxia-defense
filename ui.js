@@ -1,5 +1,5 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.5.0 — HUD / 경지 돌파 / 상점 / 신화 각성·제련·이전 / 모달
+ * 선협 오행 진법 디펜스 v0.5.1 — HUD / 경지 돌파 / 상점 / 신화 각성·제련·이전 / 모달
  * --------------------------------------------------------------------------
  * - 비파괴 라이브 패치 유지 (data-locked="1" 이중 가드, phase: 'event' 전역 입력 차단)
  * - 3단 볼륨(#btn-audio: loud/soft/muted) · 1x/2x/3x 배속 · 시너지 6극의(.is-tier-6)
@@ -280,6 +280,12 @@
     syncAudioButton();
   }
 
+  const AUDIO_ICONS = {
+    loud: '<svg class="audio-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>',
+    soft: '<svg class="audio-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>',
+    muted: '<svg class="audio-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="22" y1="9" x2="16" y2="15"></line><line x1="16" y1="9" x2="22" y2="15"></line></svg>'
+  };
+
   function syncAudioButton() {
     if (!dom.btnAudio) return;
     const Audio = window.GameAudio;
@@ -291,17 +297,21 @@
     }
     const isMuted = mode === 'muted';
     const isSoft = mode === 'soft';
-    dom.btnAudio.textContent = isMuted ? '🔇' : (isSoft ? '🔉' : '🔊');
+    const iconKey = isMuted ? 'muted' : (isSoft ? 'soft' : 'loud');
+    dom.btnAudio.innerHTML = AUDIO_ICONS[iconKey];
     dom.btnAudio.classList.toggle('is-muted', isMuted);
     dom.btnAudio.classList.toggle('is-soft', isSoft);
     dom.btnAudio.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+    let label;
     if (isMuted) {
-      dom.btnAudio.title = '효과음: 음소거 (클릭: 100% · M: 복원)';
+      label = '효과음: 음소거 (클릭: 100% · M: 복원)';
     } else if (isSoft) {
-      dom.btnAudio.title = '효과음: 50% (클릭: 음소거 · M: 음소거)';
+      label = '효과음: 50% (클릭: 음소거 · M: 음소거)';
     } else {
-      dom.btnAudio.title = '효과음: 100% (클릭: 50% · M: 음소거)';
+      label = '효과음: 100% (클릭: 50% · M: 음소거)';
     }
+    dom.btnAudio.title = label;
+    dom.btnAudio.setAttribute('aria-label', label);
   }
 
   /* ------------------------------------------------------------------------
@@ -773,7 +783,7 @@
         .sort()
         .join(',');
       const matSig = fusionOpts.map(function (o) {
-        return o.targetId + ':' + (o.ingredientTower ? o.ingredientTower.id : 'none') + ':' + (o.locked ? ('L:' + o.lockReason) : 'U');
+        return o.targetId + ':' + (o.ingredientTower ? o.ingredientTower.id : 'none') + ':' + (o.locked ? ('L:' + o.lockReason) : 'U') + ':' + (o.breaksResonance ? 'R1' : 'R0');
       }).join(',');
       const veinBonus = Engine.getTowerVeinBonus(selectedTower, state);
       const veinSig = veinBonus ? (veinBonus.element + ':' + (veinBonus.resonant ? 1 : 0)) : 'none';
@@ -945,22 +955,31 @@
         const tierCls = o.locked
           ? 'is-locked'
           : (o.targetDef.tier === 3 ? 'is-mythic' : (o.targetDef.isSignature ? 'is-signature' : ''));
+        const breakCls = (!o.locked && o.breaksResonance) ? ' is-vein-break' : '';
         const matText = o.locked
           ? '🔒 ' + o.lockReason
           : (o.ingredientTower
             ? needDef.shortName + '(' + o.ingredientTower.col + ',' + o.ingredientTower.row + ') 흡수 준비'
             : '재료 ' + needDef.shortName + ' 1기 필요');
+        const warnHtml = (!o.locked && o.breaksResonance)
+          ? '<span class="fusion-btn-warn">▲ ' + escapeHtml(o.brokenVeinName || '영맥') + ' 공명 해제</span>'
+          : '';
+        const warnTitle = (!o.locked && o.breaksResonance)
+          ? ('융합 시 주속성이 변경되어 현재 ' + (o.brokenVeinName || '영맥') + ' 공명이 해제됩니다. 준비 단계 [이전(V)]으로 재배치할 수 있습니다.')
+          : '';
         return (
-          '<button type="button" class="fusion-btn ' + tierCls + '" ' +
+          '<button type="button" class="fusion-btn ' + tierCls + breakCls + '" ' +
             'data-fusion-target="' + escapeHtml(o.targetId) + '" ' +
             'data-consume-id="' + (!o.locked && o.ingredientTower ? o.ingredientTower.id : '') + '" ' +
             'data-locked="' + (o.locked ? '1' : '') + '" ' +
-            'data-fee="' + o.fee + '">' +
+            'data-fee="' + o.fee + '"' +
+            (warnTitle ? ' title="' + escapeHtml(warnTitle) + '"' : '') + '>' +
             '<span class="fusion-btn-left">' +
               '<span class="fusion-btn-name" style="color:' + o.targetDef.color + '">' +
                 escapeHtml(o.targetDef.symbol + ' ' + o.targetDef.name) +
               '</span>' +
               '<span class="fusion-btn-mat ' + (!o.locked && o.ingredientTower ? 'is-ready' : '') + '">' + escapeHtml(matText) + '</span>' +
+              warnHtml +
             '</span>' +
             '<span class="fusion-btn-fee">+' + o.fee + ' 영석</span>' +
           '</button>'

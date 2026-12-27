@@ -1,23 +1,24 @@
-# 선협 오행 진법 디펜스 — 설계 문서 (v0.5.0)
+# 선협 오행 진법 디펜스 — 설계 문서 (v0.5.1)
 
-> 로컬 `index.html` 더블클릭(`file://`) 실행 보장 (ES Module 미사용, 외부 에셋 0건, 단방향 모듈 분리 구조 유지)
+> 로컬 `index.html` 더블클릭(`file://`) 실행 보장 (ES Module 미사용, 외부 에셋 0건, 단방향 모듈 분리 구조 유지 · 단일 헌법 [`RULES.md`](RULES.md))
 
 ---
 
 ## 1. 아키텍처 (6개 JS 모듈 분리 · 단방향 흐름)
-- **`data.js` (`window.GAME_DATA`)**: `version: '0.5.0'`, `CONFIG`(`maxLives=20`, `mythicAwakenCost=120`, `towerMoveCost=25`, `relicFreeRerollsPerRun=1`, `relicPaidRerollCost=40`, `mythicRefineBaseCost=140`, `mythicRefineStepCost=60`, `mythicMaxRefineLevel=5`, `maxVulnBonusPct=1.0`), `REALMS`(Lv.1~5 + `DAESEUNG_CONFIG` `dmgMultPerStack=1.12`), `MAPS` 2종(`windingValley` `enemySpeedMult=1.0` / `taijiSpiral` `enemySpeedMult=1.07`), `SPIRIT_VEINS` 5속성, `MYTHIC_AWAKENINGS` 4신화×2분기(8종), `GLOBAL_SYNERGIES` 3단계(`2/4/6 극의`) + 주속성 5종 `harmony`, `RELICS` 14종, `UNEXPECTED_EVENTS` 9종(`spirit_herb` 추가), `BOSS_AFFIXES` 5종, `TRIBULATION_CURSES` 4종, 19종 진법, 15파 3막.
+- **`data.js` (`window.GAME_DATA`)**: `version: '0.5.1'`, `CONFIG`(`maxLives=20`, `mythicAwakenCost=120`, `towerMoveCost=25`, `relicFreeRerollsPerRun=1`, `relicPaidRerollCost=40`, `mythicRefineBaseCost=140`, `mythicRefineStepCost=60`, `mythicMaxRefineLevel=5`, `maxVulnBonusPct=1.0`), `REALMS`(Lv.1~5 + `DAESEUNG_CONFIG` `dmgMultPerStack=1.12`), `MAPS` 2종(`windingValley` `enemySpeedMult=1.0` / `taijiSpiral` `enemySpeedMult=1.07`), `SPIRIT_VEINS` 5속성, `MYTHIC_AWAKENINGS` 4신화×2분기(8종), `GLOBAL_SYNERGIES` 3단계(`2/4/6 극의`) + 주속성 5종 `harmony`, `RELICS` 14종, `UNEXPECTED_EVENTS` 9종(`spirit_herb` 추가), `BOSS_AFFIXES` 5종, `TRIBULATION_CURSES` 4종, 19종 진법, 15파 3막.
 - **`engine.js` (`window.GameEngine`)**: DOM·Audio 무의존 순수 시뮬레이션 (`schemaVersion: 3`).
   - 신화 2택1 각성(`getMythicAwakeningOptions`, `awakenTower`), 준비 단계 진법 이전(`getMoveTowerCost`, `canMoveTower`, `moveTower`), 무한 신화 제련(`getMythicRefineInfo`, `refineMythicTower`).
-  - `stepSimulation` 시작 시 모듈 로컬 O(1) 시너지 캐시 갱신(상태 비오염), `applyDamage` 단일 취약 합연산 버킷(`vulnPct <= 1.0`, 최대 `×2.0`, `bossDamagePct` 별도 승산), `metal` 6극의 40% 방어 관통(`rawEffArmor` 산출 후 적용), `sword_slayer` 보호막 구간 한정 `×1.6`, `onEnemyKilled` `if (depth >= 1) return;` 하부 연쇄 재귀 차단.
+  - `getFusionOptions`에서 현재 공명 중인 영맥의 주속성과 융합 결과의 `primaryElement`가 달라지는 경우 `breaksResonance: true` · `brokenVeinName`을 SSOT 산출.
+  - `stepSimulation` 시작 시 모듈 로컬 O(1) 시너지 캐시 갱신(상태 비오염), `applyDamage` 단일 취약 합연산 버킷(`vulnPct <= 1.0`, 최대 `×2.0`, `bossDamagePct` 별도 승산), `actual` 정수 반올림 정규화(`combatStats`·`tower.totalDamage` IEEE-754 소수점 드리프트 0건), `metal` 6극의 40% 방어 관통(`rawEffArmor` 산출 후 적용), `sword_slayer` 보호막 구간 한정 `×1.6`, `onEnemyKilled` `if (depth >= 1) return;` 하부 연쇄 재귀 차단.
   - 판당 무료 유물 리롤 1회(`relicFreeRerollsRemaining`) + `40g` 유료 리롤, `lives <= 5` 저체력 이벤트 자동 필터링, `spirit_herb` 최대 생명 `20` 상한.
 - **`render.js` (`window.GameRender`)**: `state` 읽기 전용 DPR 캔버스 렌더러. 신화 각성 분기 오라, 제련 별 표식(`★1~★5`), 진법 이전(`uiState.movingTowerId`) 호버 프리뷰, `awaken`/`refine`/`move` 로컬 타격감 피드백.
-- **`ui.js` (`window.GameUI`)**: 비파괴 라이브 패치, 3단 볼륨 버튼(`#btn-audio`: `loud`/`soft`/`muted`), `1x/2x/3x` 배속(`aria-pressed`), 시너지 6극의(`.syn-pill.is-tier-6`) 및 `오행(주)` 간결 표기, PC `1280×860` 1화면 수납 컴팩트 인스펙터(`.awaken-panel`/`.awaken-grid`/`.awaken-badge`, `.refine-section`/`.refine-btn`, `.move-btn`), 계약 칩 3분기, 보스 생존 중 `#boss-preview-bar` 라이브 숨김.
-- **`audio.js` (`window.GameAudio`)**: 외부 파일 0건의 순수 Web Audio 절차적 동양풍 오음계(`C-D-E-G-A`) 신시사이저 20종(기존 17종 펀치업 + `awaken`/`refine`/`move`). 3단 볼륨 모드(`loud: 0.64`, `soft: 0.34`, `muted: 0`), `localStorage('xianxia_td_audio_mode')` 저장 및 구버전 `xianxia_td_muted === '1'` 자동 마이그레이션, `M` 키 음소거/직전 비음소거 모드 복원, `DynamicsCompressorNode(threshold -15, ratio 6)`, 전용 LCG PRNG, `MAX_VOICES = 8`.
+- **`ui.js` (`window.GameUI`)**: 비파괴 라이브 패치, 3단 볼륨 인라인 SVG 버튼(`#btn-audio`: `loud`/`soft`/`muted`, `currentColor` 대비 개선), `1x/2x/3x` 배속(`aria-pressed`), 시너지 6극의(`.syn-pill.is-tier-6`) 및 `오행(주)` 간결 표기, PC `1280×860` 1화면 수납 컴팩트 인스펙터(`.awaken-panel`/`.awaken-grid`/`.awaken-badge`, `.refine-section`/`.refine-btn`, `.fusion-btn.is-vein-break`/`.fusion-btn-warn` 1줄 공명 해제 경고, `.move-btn`), 계약 칩 3분기, 보스 생존 중 `#boss-preview-bar` 라이브 숨김.
+- **`audio.js` (`window.GameAudio`)**: 외부 파일 0건의 순수 Web Audio 절차적 동양풍 오음계(`C-D-E-G-A`) 신시사이저 20종(기존 17종 펀치업 + `awaken`/`refine`/`move`). 3단 볼륨 모드(`loud: 0.64`, `soft: 0.34`, `muted: 0`), `localStorage('xianxia_td_audio_mode')` 저장 및 구버전 `xianxia_td_muted === '1'` 자동 마이그레이션, `M` 키 음소거/직전 비음소거 모드 복원, `DynamicsCompressorNode(threshold -15, ratio 6)`, 전용 LCG PRNG, `MAX_VOICES = 8` + 고중요 효과음(`bossKill`/`bossSpawn`/`awaken`/`mythicFuse`/`victory`/`defeat`/`realmUp`/`refine`) 선점 회수(15ms 페이드아웃).
 - **`main.js`**: 단일 `state`, RAF 1회 등록(`dt <= 0.05s`, `1x/2x/3x` 서브스텝 1/2/3회), `uiState.movingTowerId` 관리(모든 상태 전이·자기 칸·우클릭·ESC 해제, 단축키 `V`), `#btn-audio` 3단 순환 vs `M` 키 음소거 토글 분리, `fxEvents` 분배.
 
 ---
 
-## 2. v0.5.0 핵심 시스템 규칙 (SSOT)
+## 2. v0.5.1 핵심 시스템 규칙 (SSOT)
 
 ### 2.1 신화 4종 2택1 Transformative 분기 각성 (`MYTHIC_AWAKENINGS`, `120g`)
 - `phase === 'ready' || phase === 'wave'` 및 `!state.codexOpen`에서 미각성 Tier 3 신화당 1회 영구 선택, 비용 `120g`은 `tower.investedGold`에 합산되어 판매 환급 연동.

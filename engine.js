@@ -1,5 +1,5 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.5.0 — 순수 시뮬레이션 엔진 (window.GameEngine)
+ * 선협 오행 진법 디펜스 v0.5.1 — 순수 시뮬레이션 엔진 (window.GameEngine)
  * --------------------------------------------------------------------------
  * - DOM / Canvas 완전 무의존 (Node.js 헤드리스 테스트 가능, schemaVersion: 3)
  * - 신화 4종 2택1 분기 각성(8종) · 전역 시너지 6단계 극의 · 주속성 5종 오행조화
@@ -1330,6 +1330,8 @@
     if (!baseDef || baseDef.tier >= 3) return [];
 
     const options = [];
+    const currentVein = getTowerVeinBonus(tower, state);
+    const hasActiveResonance = Boolean(currentVein && currentVein.resonant && currentVein.element);
 
     if (baseDef.tier === 1) {
       for (let i = 0; i < DATA.towerOrder.length; i++) {
@@ -1340,6 +1342,7 @@
         if (!targetDef) continue;
         const ingredient = findIngredientTower(state, tower.id, needEl);
         const fee = targetDef.mergeFee || DATA.config.mergeFeeGenericT2;
+        const breaksResonance = hasActiveResonance && targetDef.primaryElement !== currentVein.element;
         options.push({
           targetId: targetId,
           targetDef: targetDef,
@@ -1349,7 +1352,9 @@
           locked: false,
           lockReason: null,
           canAfford: state.gold >= fee,
-          ready: Boolean(ingredient) && state.gold >= fee
+          ready: Boolean(ingredient) && state.gold >= fee,
+          breaksResonance: breaksResonance,
+          brokenVeinName: breaksResonance && currentVein.veinDef ? currentVein.veinDef.name : null
         });
       }
       options.sort(function (a, b) {
@@ -1401,6 +1406,7 @@
           lockReason = '전장 신화 상한(' + maxMythics + '기) 도달';
         }
 
+        const breaksResonance = hasActiveResonance && mythicDef.primaryElement !== currentVein.element;
         options.push({
           targetId: mythicId,
           targetDef: mythicDef,
@@ -1410,7 +1416,9 @@
           locked: locked,
           lockReason: lockReason,
           canAfford: state.gold >= fee,
-          ready: !locked && Boolean(ingredient) && state.gold >= fee
+          ready: !locked && Boolean(ingredient) && state.gold >= fee,
+          breaksResonance: breaksResonance,
+          brokenVeinName: breaksResonance && currentVein.veinDef ? currentVein.veinDef.name : null
         });
       }
       options.sort(function (a, b) {
@@ -2676,13 +2684,14 @@
       enemy.hp -= remainingDmg;
     }
 
-    const actual = shieldDmg + hpDmg;
+    const rawActual = shieldDmg + hpDmg;
+    const actual = rawActual > 0 ? Math.max(1, Math.round(rawActual)) : 0;
 
-    if (o.sourceTower) {
+    if (o.sourceTower && actual > 0) {
       o.sourceTower.totalDamage += actual;
     }
 
-    // P1-3: combatStats 상호 배타 누적 (actual = shieldDmg + hpDmg)
+    // P1-3: combatStats 상호 배타 누적 (정수 정규화로 IEEE-754 소수점 드리프트 원천 차단)
     if (state.combatStats && actual > 0) {
       if (o.sourceSynergyId) {
         const sid = o.sourceSynergyId;

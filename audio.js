@@ -1,5 +1,5 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.5.0 — 절차적 동양풍 Web Audio 엔진 (window.GameAudio)
+ * 선협 오행 진법 디펜스 v0.5.1 — 절차적 동양풍 Web Audio 엔진 (window.GameAudio)
  * --------------------------------------------------------------------------
  * - 외부 오디오 파일 0건 · 로컬 file:// 즉시 실행 보장 (ES Module 미사용)
  * - 오음계(궁상각치우: C-D-E-G-A) 기반 절차적 합성 20종 (v0.5 펀치업 + awaken/refine/move)
@@ -7,7 +7,7 @@
  *   + 구버전 xianxia_td_muted === '1' 자동 마이그레이션 · M 음소거 시 직전 비음소거 모드 복원
  * - 전용 LCG 난수기 사용 (전역 난수 호출 0건 · 시뮬레이션 결정성 100% 보존)
  * - DynamicsCompressorNode(threshold -15, ratio 6) -> MasterGain -> destination
- * - MAX_VOICES = 8 (저우선순위 >= 6 선제 드롭), 이중 보이스 회수, 카테고리 쿨다운
+ * - MAX_VOICES = 8 (저우선순위 >= 6 선제 드롭, 고중요 효과음 선점 회수), 이중 보이스 회수, 카테고리 쿨다운
  * ========================================================================== */
 
 (function (root) {
@@ -29,6 +29,17 @@
     hit: true,
     kill: true,
     uiClick: true
+  };
+
+  const HIGH_PRIORITY = {
+    bossKill: true,
+    bossSpawn: true,
+    awaken: true,
+    mythicFuse: true,
+    victory: true,
+    defeat: true,
+    realmUp: true,
+    refine: true
   };
 
   const COOLDOWNS_MS = {
@@ -821,6 +832,37 @@
     }
   };
 
+  const activeVoicePool = [];
+  let voiceSeq = 0;
+
+  function getVoicePriority(type) {
+    if (HIGH_PRIORITY[type]) return 2;
+    if (LOW_PRIORITY[type]) return 0;
+    return 1;
+  }
+
+  function preemptVoiceForHighPriority() {
+    let victimIdx = -1;
+    let victimPriority = 2;
+    let victimSeq = Infinity;
+    for (let i = 0; i < activeVoicePool.length; i++) {
+      const v = activeVoicePool[i];
+      if (!v || v.priority >= 2) continue;
+      if (v.priority < victimPriority || (v.priority === victimPriority && v.seq < victimSeq)) {
+        victimIdx = i;
+        victimPriority = v.priority;
+        victimSeq = v.seq;
+      }
+    }
+    if (victimIdx === -1) return false;
+    const victim = activeVoicePool[victimIdx];
+    if (victim && typeof victim.preempt === 'function') {
+      victim.preempt();
+      return true;
+    }
+    return false;
+  }
+
   function play(type, payload) {
     if (!type || mode === 'muted' || !ctx || ctx.state !== 'running') {
       return false;
@@ -835,31 +877,97 @@
       return false;
     }
 
-    if (LOW_PRIORITY[type] && activeVoices >= LOW_PRIORITY_CAP) {
+    const priority = getVoicePriority(type);
+    if (priority === 0 && activeVoices >= LOW_PRIORITY_CAP) {
       return false;
     }
     if (activeVoices >= MAX_VOICES) {
-      return false;
+      if (priority < 2 || !preemptVoiceForHighPriority() || activeVoices >= MAX_VOICES) {
+        return false;
+      }
     }
 
     lastPlayMs[type] = nowMs;
     activeVoices += 1;
 
+    const baseDest = compressor || masterGain || ctx.destination;
+    const now = ctx.currentTime || 0;
+    let voiceGain = null;
+    let dest = baseDest;
+    if (typeof ctx.createGain === 'function') {
+      try {
+        voiceGain = ctx.createGain();
+        setParam(voiceGain.gain, 1.0, now);
+        voiceGain.connect(baseDest);
+        dest = voiceGain;
+      } catch (e) {
+        voiceGain = null;
+        dest = baseDest;
+      }
+    }
+
     let released = false;
     let backupTimer = null;
-    function releaseVoice() {
+    const voiceRecord = {
+      seq: ++voiceSeq,
+      type: type,
+      priority: priority,
+      preempt: null
+    };
+
+    function detachVoiceRecord() {
+      const idx = activeVoicePool.indexOf(voiceRecord);
+      if (idx !== -1) activeVoicePool.splice(idx, 1);
+    }
+
+    function disconnectVoiceGain() {
+      if (voiceGain && typeof voiceGain.disconnect === 'function') {
+        try {
+          voiceGain.disconnect();
+        } catch (e) {
+          // 이미 해제된 노드 무시
+        }
+      }
+    }
+
+    function releaseVoice(deferDisconnectMs) {
       if (released) return;
       released = true;
       if (backupTimer !== null) {
         clearTimeout(backupTimer);
         backupTimer = null;
       }
+      detachVoiceRecord();
       activeVoices = Math.max(0, activeVoices - 1);
+      if (deferDisconnectMs > 0) {
+        setTimeout(disconnectVoiceGain, deferDisconnectMs);
+      } else {
+        disconnectVoiceGain();
+      }
     }
 
+    voiceRecord.preempt = function () {
+      if (released) return;
+      let faded = false;
+      if (voiceGain && voiceGain.gain) {
+        try {
+          const t = ctx && typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+          if (typeof voiceGain.gain.cancelScheduledValues === 'function') {
+            voiceGain.gain.cancelScheduledValues(t);
+          }
+          setParam(voiceGain.gain, Math.max(0.0001, voiceGain.gain.value || 1), t);
+          expRamp(voiceGain.gain, 0.0001, t + 0.015);
+          faded = true;
+        } catch (e) {
+          // 무시
+        }
+      }
+      releaseVoice(faded ? 25 : 0);
+    };
+
+    activeVoicePool.push(voiceRecord);
+
     try {
-      const dest = compressor || masterGain || ctx.destination;
-      const now = ctx.currentTime || 0;
       const res = synth(dest, now, payload || {});
       if (!res || typeof res.duration !== 'number') {
         releaseVoice();
