@@ -1,0 +1,21 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Node / Temp / Verification Artifacts
+node_modules/
+npm-debug.log*
+*.log
+.tmp/
+tmp/
+screenshots/
+qa-artifacts/
+*.png
+*.jpg
+*.jpeg
+*.webp
