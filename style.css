@@ -356,7 +356,7 @@ body {
 }
 
 .btn-ghost {
-  background: rgba(15, 23, 38, 0.55);
+  background: rgba(18, 19, 22, 0.72);
   color: var(--text-sub);
 }
 
@@ -371,18 +371,22 @@ body {
 }
 
 .btn-danger {
-  background: rgba(244, 63, 94, 0.14);
-  border-color: rgba(244, 63, 94, 0.45);
-  color: #fda4af;
+  background: rgba(185, 43, 39, 0.18);
+  border-color: rgba(251, 113, 133, 0.48);
+  color: #fecdd3;
 }
 .btn-danger:hover:not(:disabled) {
-  background: rgba(244, 63, 94, 0.24);
+  background: rgba(185, 43, 39, 0.3);
 }
 
 .btn-target {
-  background: rgba(96, 165, 250, 0.14);
-  border-color: rgba(96, 165, 250, 0.45);
-  color: #bfdbfe;
+  background: rgba(218, 192, 128, 0.12);
+  border-color: rgba(218, 192, 128, 0.42);
+  color: #f3e6c8;
+}
+.btn-target:hover:not(:disabled) {
+  background: rgba(218, 192, 128, 0.22);
+  border-color: rgba(254, 240, 138, 0.68);
 }
 
 .btn-lg {
@@ -424,8 +428,8 @@ body {
   gap: 4px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: #131c2a;
-  border: 1px solid rgba(148, 175, 215, 0.18);
+  background: #17191e;
+  border: 1px solid rgba(214, 190, 140, 0.18);
   color: var(--text-sub);
   font-size: 11.5px;
   font-weight: 700;
@@ -454,9 +458,9 @@ body {
 }
 
 .syn-pill.is-tier-2 {
-  background: rgba(59, 130, 246, 0.14);
-  border-color: rgba(147, 197, 253, 0.5);
-  color: var(--text-main);
+  background: rgba(45, 212, 191, 0.14);
+  border-color: rgba(45, 212, 191, 0.52);
+  color: #ccfbf1;
 }
 
 .syn-pill.is-tier-4,
@@ -614,46 +618,50 @@ body {
   color: #fecdd3;
 }
 
-/* 보스 강조 경고 배너 + 체력바 + [철갑] 보호막 게이지 (캔버스 상단 반투명 오버레이 · 레이아웃 점프 0px) */
+/* 보스 강조 경고 배너 + 체력바 + [철갑] 보호막 게이지 (PC 우상단 슬림 오버레이 · 출현 포탈/좌상단 0행 영맥 비가림 · 점프 0px) */
 .boss-bar {
   position: absolute;
-  top: 8px;
-  left: 10px;
-  right: 10px;
+  top: 4px;
+  right: 8px;
+  left: auto;
+  width: min(390px, calc(100% - 220px));
   z-index: 6;
   margin: 0;
-  padding: 5px 10px;
+  padding: 3px 9px 4px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(90deg, rgba(16, 11, 14, 0.88), rgba(92, 18, 30, 0.8));
+  background: linear-gradient(90deg, rgba(16, 11, 14, 0.88), rgba(92, 18, 30, 0.82));
   border: 1px solid rgba(251, 113, 133, 0.62);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(254, 240, 138, 0.12);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(254, 240, 138, 0.12);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   pointer-events: none;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2.5px;
 }
 
 .boss-bar.is-midboss {
-  background: linear-gradient(90deg, rgba(18, 14, 10, 0.88), rgba(120, 56, 12, 0.78));
+  background: linear-gradient(90deg, rgba(18, 14, 10, 0.88), rgba(120, 56, 12, 0.8));
   border-color: rgba(251, 191, 36, 0.6);
 }
 
 .boss-bar-head {
   display: flex;
   align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .boss-alert-badge {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
-  padding: 1.5px 7px;
+  padding: 1px 6px;
   border-radius: 999px;
   background: #b92b27;
   color: #fff8eb;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .boss-bar.is-midboss .boss-alert-badge {
@@ -663,17 +671,22 @@ body {
 
 .boss-bar-name {
   font-family: var(--font-serif);
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 800;
   color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .boss-bar-hp {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #fecdd3;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .boss-bar.is-midboss .boss-bar-hp {
@@ -683,9 +696,9 @@ body {
 .boss-hp-track {
   position: relative;
   width: 100%;
-  height: 7px;
+  height: 5px;
   border-radius: 999px;
-  background: rgba(8, 10, 14, 0.86);
+  background: rgba(8, 10, 14, 0.88);
   overflow: hidden;
   border: 1px solid rgba(254, 240, 138, 0.16);
 }
@@ -1541,11 +1554,11 @@ body {
 .result-card {
   width: 100%;
   max-width: 680px;
-  background: linear-gradient(180deg, #141d2d, #0d1420);
+  background: linear-gradient(180deg, #191816, #101114);
   border: 1.5px solid var(--border-gold);
-  border-radius: 16px;
+  border-radius: 14px;
   padding: 20px;
-  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(254, 240, 138, 0.12);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(254, 240, 138, 0.12);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1644,8 +1657,8 @@ body {
   flex-direction: column;
   gap: 7px;
   padding: 13px;
-  border-radius: 12px;
-  background: #172133;
+  border-radius: 10px;
+  background: #1a1b20;
   border: 1px solid var(--border-strong);
   color: var(--text-main);
   font-family: inherit;
@@ -1657,7 +1670,7 @@ body {
 .choice-card:hover:not(:disabled) {
   transform: translateY(-2px);
   border-color: var(--accent-gold);
-  background: #1e2b42;
+  background: #232227;
 }
 
 .choice-card-tag {
@@ -1792,7 +1805,7 @@ body {
 .codex-card {
   padding: 10px 12px;
   border-radius: 10px;
-  background: #152031;
+  background: #191a1f;
   border: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
@@ -2166,22 +2179,27 @@ body {
 
   .controls-group {
     width: 100%;
-    gap: 5px;
+    gap: 4px;
   }
 
   .controls-group .btn {
     flex: 1 1 auto;
     min-width: 0;
-    padding: 6.5px 6px;
-    font-size: 11.5px;
+    padding: 6px 5px;
+    font-size: 11px;
     text-align: center;
   }
 
+  .controls-group .btn-map:not(.hidden),
+  .controls-group .btn-map:not(.hidden) + .btn-difficulty {
+    flex: 1 1 calc(50% - 4px);
+  }
+
   .controls-group .btn-audio {
-    flex: 0 0 38px;
-    min-width: 38px;
-    min-height: 30px;
-    padding: 6.5px 6px;
+    flex: 0 0 34px;
+    min-width: 34px;
+    min-height: 29px;
+    padding: 5px;
   }
 
   .curse-badge {
@@ -2235,12 +2253,18 @@ body {
     font-size: 11px;
   }
 
+  /* 모바일은 세로 스크롤 화면이므로 캔버스 상단 17% 가림 대신 .canvas-frame 내부 상단 비가림 슬림 바 배치 */
   .boss-bar {
-    top: 5px;
-    left: 6px;
-    right: 6px;
-    padding: 4px 7px;
+    position: static;
+    transform: none;
+    width: 100%;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+    padding: 4px 8px 5px;
     gap: 3px;
+    box-shadow: none;
   }
 
   .boss-alert-badge {
@@ -2257,7 +2281,7 @@ body {
   }
 
   .boss-hp-track {
-    height: 6px;
+    height: 5px;
   }
 
   .shop-panel,

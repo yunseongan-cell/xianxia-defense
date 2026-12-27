@@ -384,7 +384,8 @@
         const lost = rec.prevPool - pool;
         const directHitThreshold = Math.max(8, (e.maxHp || 100) * 0.015);
         if (lost >= directHitThreshold) {
-          rec.flashTimer = ENEMY_FLASH_DURATION;
+          const isBossEnemy = Boolean(e.isBoss || e.isFinalBoss || e.isMidBoss);
+          rec.flashTimer = isBossEnemy ? 0.085 : ENEMY_FLASH_DURATION;
         } else if (rec.flashTimer > 0 && dt > 0) {
           rec.flashTimer = Math.max(0, rec.flashTimer - dt);
         }
