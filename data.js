@@ -1,7 +1,8 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.5.2 — 통합 설계도 (window.GAME_DATA)
+ * 선협 오행 진법 디펜스 v0.6.0 — 통합 설계도 (window.GAME_DATA)
  * --------------------------------------------------------------------------
- * - 신화 4종 2택1 분기 각성(8종) · 전역 시너지 6단계 극의 · 주속성 5종 오행조화
+ * - 오행 5신화 완전 대칭(목 주속성 만독청림 신설) · 2택1 분기 각성 10종
+ * - 전역 시너지 6단계 극의 · 주속성 5종 오행조화 · 천겁 이속 상한(일반108/보스85)
  * - 기연 유물 14종(판당 무료 리롤 1회 + 40g 유료) · 준비 단계 진법 이전 · 무한 신화 제련
  * - 2종 전장 맵(구곡 계곡 / 태극 회오리 +7% 이속 균형) + 외곽 오행 영맥(주속성 공명)
  * - 15파 3막 스토리 + 무한모드(16파~ · 대승 보조화) · 보스 칭호 5종 · 돌발 이벤트 9종
@@ -23,6 +24,8 @@
     maxAttackSpeed: 4.5,
     maxRange: 340,
     minRange: 90,
+    maxEnemySpeedNormal: 108,
+    maxEnemySpeedBoss: 85,
     maxHazards: 12,
     maxHazardStacks: 3,
     hazardStackStepPct: 0.35,
@@ -981,7 +984,7 @@
     'earth+water': 'earth'
   };
 
-  // Tier 3 신화 진법 4종 (금단 Lv.3 경지 돌파 후 해금 · 융합비 160g · 고유 1기 · 총 상한 입문3/천겁2, 무한 최대 4기)
+  // Tier 3 신화 진법 5종 (오행 5속성 각 3회 출현 완전 대칭 · 2성 10쌍 100% 신화 도달 · 최대 분기 2개)
   const MYTHIC_COMBOS = {
     'fire+metal+wood': {
       id: 'fire+metal+wood',
@@ -1020,12 +1023,12 @@
         }
       ]
     },
-    'metal+water+wood': {
-      id: 'metal+water+wood',
+    'earth+metal+water': {
+      id: 'earth+metal+water',
       tier: 3,
       isMythic: true,
       primaryElement: 'water',
-      elements: ['metal', 'water', 'wood'],
+      elements: ['earth', 'metal', 'water'],
       name: '태극빙뢰(太極氷雷)',
       shortName: '태극빙뢰',
       hanja: '氷雷',
@@ -1033,29 +1036,21 @@
       projectileShape: 'diamond',
       symbol: '✦',
       color: '#60a5fa',
-      secondaryColor: '#2dd4bf',
-      tertiaryColor: '#fef08a',
+      secondaryColor: '#fef08a',
+      tertiaryColor: '#c26d1f',
       glow: 'rgba(96, 185, 250, 0.85)',
       cost: 340,
       mergeFee: CONFIG.mergeFeeMythicT3,
-      damage: 48,
+      damage: 54,
       attackSpeed: 1.38,
       range: 185,
       projectileSpeed: 470,
-      role: '신화 · 연쇄 빙뢰 + 맹독',
-      desc: '46% 둔화 + 방무 맹독(19, 둔화 +50%) + 주변 3명 연쇄 빙뢰(75% 피해, 기둔화 적 +50%, 사망 영석 +5).',
+      role: '신화 · 연쇄 빙뢰 + 둔화·방깎',
+      desc: '46% 둔화 + 방깎 -10(4초) + 30% 치명(2.15배) + 주변 3명 연쇄 빙뢰(75% 피해, 기둔화 적 +50%, 둔화·방깎 동시 전염).',
       effects: [
         { type: 'crit', chance: 0.3, multiplier: 2.15 },
         { type: 'slow', ratio: 0.46, duration: 3.0 },
-        {
-          type: 'poison',
-          tickDamage: 19,
-          tickInterval: 0.5,
-          duration: 3.8,
-          ignoreArmor: true,
-          deathBonusGold: 5,
-          bonusVsSlowed: 0.5
-        },
+        { type: 'armorShred', amount: 10, duration: 4.0 },
         {
           type: 'chainLightning',
           targets: 3,
@@ -1129,25 +1124,55 @@
       attackSpeed: 1.64,
       range: 190,
       projectileSpeed: 520,
-      role: '신화 · 보스 처형 초고속 독검진',
-      desc: '초고속 연사 + 방깎 -10 + 방무 맹독(15, 재생 60% 억제, 사망 영석 +5) + 35% 치명(2.5배) + 잃은 체력 3.5% 처형(기본 최대 +160, 경지 비례).',
+      role: '신화 · 보스 처형 초고속 검진',
+      desc: '초고속 연사 + 방깎 -10(4초) + 35% 치명(2.5배) + 잃은 체력 3.5% 처형(기본 최대 +160, 경지 비례).',
       effects: [
         { type: 'crit', chance: 0.35, multiplier: 2.5 },
         { type: 'armorShred', amount: 10, duration: 4.0 },
+        { type: 'execute', missingHpPct: 0.035, maxBonus: 160 }
+      ]
+    },
+    'fire+water+wood': {
+      id: 'fire+water+wood',
+      tier: 3,
+      isMythic: true,
+      primaryElement: 'wood',
+      elements: ['fire', 'water', 'wood'],
+      name: '만독청림(萬毒靑林)',
+      shortName: '만독청림',
+      hanja: '毒林',
+      shape: 'circle',
+      projectileShape: 'leaf',
+      symbol: '✦',
+      color: '#2dd4bf',
+      secondaryColor: '#ff5a36',
+      tertiaryColor: '#60a5fa',
+      glow: 'rgba(45, 212, 191, 0.88)',
+      cost: 340,
+      mergeFee: CONFIG.mergeFeeMythicT3,
+      damage: 24,
+      attackSpeed: 1.26,
+      range: 190,
+      projectileSpeed: 460,
+      role: '신화 · 광역 방무 맹독 + 재생억제·취약',
+      desc: '반경 78 광역 확산 + 방무 맹독(24/0.5초, 4.2초, 재생 60% 억제, 사망 영석 +4) + 32% 둔화 + 받는 피해 +12% 취약(2.8초).',
+      effects: [
+        { type: 'splash', radius: 78, ratio: 0.35, explodeOnLastPos: true, spreadStatuses: true },
         {
           type: 'poison',
-          tickDamage: 15,
+          tickDamage: 24,
           tickInterval: 0.5,
-          duration: 3.5,
+          duration: 4.2,
           ignoreArmor: true,
-          deathBonusGold: 5
+          deathBonusGold: 4
         },
-        { type: 'execute', missingHpPct: 0.035, maxBonus: 160 }
+        { type: 'slow', ratio: 0.32, duration: 2.5 },
+        { type: 'vulnerable', pct: 0.12, duration: 2.8 }
       ]
     }
   };
 
-  // 신화 4종 2택1 Transformative 분기 각성 (8종 · 120g · 영구 1회 선택)
+  // 신화 5종 2택1 Transformative 분기 각성 (10종 · 120g · 영구 1회 선택)
   const MYTHIC_AWAKENINGS = {
     'earth+metal+wood': [
       {
@@ -1177,18 +1202,20 @@
         shredDuration: 4.0
       }
     ],
-    'metal+water+wood': [
+    'earth+metal+water': [
       {
         id: 'thunder_prison',
         route: 'A',
         name: '구천뢰옥',
         shortName: '구천뢰옥',
         color: '#fef08a',
-        summary: '6기 175px 95% 연쇄독',
-        desc: '연쇄 빙뢰 대상 6기 · 반경 175 · 피해 95% 확장 + 연쇄 피격 적 전원 맹독·둔화 동시 전염',
+        summary: '6기 175px 95% · 취약+12%',
+        desc: '연쇄 빙뢰 대상 6기 · 반경 175 · 피해 95% 확장 + 연쇄 피격 적 취약 +12%(2.5초) 추가 부여',
         chainTargets: 6,
         chainRadius: 175,
-        chainRatio: 0.95
+        chainRatio: 0.95,
+        chainVulnPct: 0.12,
+        chainVulnDuration: 2.5
       },
       {
         id: 'absolute_zero',
@@ -1256,12 +1283,44 @@
         name: '천지개벽',
         shortName: '천지개벽',
         color: '#ff5a36',
-        summary: '3스택 130px 대지진',
-        desc: '장판 3스택 갱신 시(쿨 2.5초) 반경 130px 대지진(공격력 ×3.2 + 0.7초 기절, 보스 0.35초)',
+        summary: '추적 3스택 130px 대지진',
+        desc: '장판 갱신 반경 확장(1.25배 · 중심 추적) + 3스택 갱신 시(쿨 2.5초) 130px 대지진(공격력 ×3.2 + 0.7초 기절, 보스 0.35초)',
         radius: 130,
         damageMult: 3.2,
         stunDuration: 0.7,
-        cooldown: 2.5
+        cooldown: 2.5,
+        hazardRefreshRadiusMult: 1.25,
+        hazardPullRatio: 0.65
+      }
+    ],
+    'fire+water+wood': [
+      {
+        id: 'plague_bloom',
+        route: 'A',
+        name: '역병만연',
+        shortName: '역병만연',
+        color: '#34d399',
+        summary: '확산 112 · 사망 방무 독폭발',
+        desc: '광역 확산 반경 112 · 취약 +20% · 중독 적 사망 시 120px 방무 독폭발(120+파수×14, 경지 비례) + 맹독·취약 전염',
+        splashRadius: 112,
+        vulnPct: 0.2,
+        blastRadius: 120,
+        blastBase: 120,
+        blastPerWave: 14
+      },
+      {
+        id: 'venom_corrode',
+        route: 'B',
+        name: '고독침식',
+        shortName: '고독침식',
+        color: '#a3e635',
+        summary: '재생 85% 억제 · 방깎-14 · 취약+22%',
+        desc: '맹독 재생 억제 60%→85% 강화 + 방깎 -14(4초) 추가 + 취약 +22%(3.2초) — 재생·철갑 보스 극카운터',
+        regenReduction: 0.85,
+        shredAmount: 14,
+        shredDuration: 4.0,
+        vulnPct: 0.22,
+        vulnDuration: 3.2
       }
     ]
   };
@@ -1797,7 +1856,7 @@
   ];
 
   window.GAME_DATA = {
-    version: '0.5.2',
+    version: '0.6.0',
     config: CONFIG,
     realms: REALMS,
     daeseungConfig: DAESEUNG_CONFIG,

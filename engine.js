@@ -1,8 +1,9 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.5.2 — 순수 시뮬레이션 엔진 (window.GameEngine)
+ * 선협 오행 진법 디펜스 v0.6.0 — 순수 시뮬레이션 엔진 (window.GameEngine)
  * --------------------------------------------------------------------------
  * - DOM / Canvas 완전 무의존 (Node.js 헤드리스 테스트 가능, schemaVersion: 3)
- * - 신화 4종 2택1 분기 각성(8종) · 전역 시너지 6단계 극의 · 주속성 5종 오행조화
+ * - 오행 5신화 완전 대칭(목 주속성 만독청림 신설) · 2택1 분기 각성 10종
+ * - 전역 시너지 6단계 극의 · 주속성 5종 오행조화 · 천겁 이속 상한(일반108/보스85)
  * - 기연 유물 14종(판당 무료 1회 + 40g) · 준비 단계 진법 이전 · 무한 신화 제련(★1~★5)
  * - 2종 맵(구곡 계곡 / 태극 회오리 +7% 이속) + 외곽 오행 영맥 주속성 공명
  * - 15파 3막 + 무한모드(16파~), 예고 보스 칭호 5종, 돌발 이벤트 9종, 천겁 재앙 4종
@@ -721,9 +722,14 @@
       if (nextWaveContract.enemySpeedMult) spdMult *= nextWaveContract.enemySpeedMult;
     }
 
+    const rawSpeed = Math.max(1, Math.round(tpl.speed * spdMult));
+    const speedCap = (tpl.isBoss || tpl.isMidBoss)
+      ? (DATA.config.maxEnemySpeedBoss || 85)
+      : (DATA.config.maxEnemySpeedNormal || 108);
+
     return {
       maxHp: Math.max(1, Math.round(tpl.maxHp * hpMult)),
-      speed: Math.max(1, Math.round(tpl.speed * spdMult)),
+      speed: Math.min(speedCap, rawSpeed),
       armor: tpl.armor + armorAdd,
       regenPerSec: regenPerSec,
       slowResist: tpl.slowResist || 0,
@@ -1213,11 +1219,34 @@
           copy.armorShredAmount = awDef.armorShredAmount;
           copy.vulnPct = awDef.vulnPct;
           copy.vulnDuration = awDef.vulnDuration;
+        } else if (awId === 'plague_bloom') {
+          if (copy.type === 'splash') copy.radius = awDef.splashRadius;
+          if (copy.type === 'vulnerable') copy.pct = awDef.vulnPct;
+          if (copy.type === 'poison') {
+            copy.plagueBloom = true;
+            copy.plagueBloomTowerId = tower.id;
+          }
+        } else if (awId === 'venom_corrode') {
+          if (copy.type === 'poison') copy.regenReduction = awDef.regenReduction;
+          if (copy.type === 'vulnerable') {
+            copy.pct = awDef.vulnPct;
+            copy.duration = awDef.vulnDuration;
+          }
         }
       }
       if (copy.type === 'crit') hasCrit = true;
       if (copy.type === 'armorShred') hasArmorShred = true;
       workingEffects.push(copy);
+    }
+
+    // 만독청림 - 고독침식: 기본 미보유 방깎 -14(4초) 추가 (토맥/파갑진 가산 루프 호환)
+    if (awDef && awId === 'venom_corrode' && awDef.shredAmount > 0 && !hasArmorShred) {
+      workingEffects.push({
+        type: 'armorShred',
+        amount: awDef.shredAmount,
+        duration: awDef.shredDuration || 4.0
+      });
+      hasArmorShred = true;
     }
 
     // 금맥 공명(+15%) + 검심통명 유물(+10%): 미보유 타워에도 치명타 부여 후 표준 루프 일관 적용
@@ -2511,9 +2540,12 @@
           ignoreArmor: eff.ignoreArmor !== false,
           deathBonusGold: eff.deathBonusGold || 0,
           bonusVsSlowed: eff.bonusVsSlowed || 0,
+          regenReduction: eff.regenReduction || 0,
           woodVeinKillBonus: Boolean(eff.woodVeinKillBonus),
           crimsonLotus: Boolean(eff.crimsonLotus),
           crimsonLotusTowerId: eff.crimsonLotus ? (eff.crimsonLotusTowerId || sourceTowerId || null) : null,
+          plagueBloom: Boolean(eff.plagueBloom),
+          plagueBloomTowerId: eff.plagueBloom ? (eff.plagueBloomTowerId || sourceTowerId || null) : null,
           sourceTowerId: sourceTowerId,
           sourceTowerTypeId: sourceTowerTypeId || null
         };
@@ -2521,11 +2553,16 @@
         existing.remaining = Math.max(existing.remaining, eff.duration);
         existing.deathBonusGold = Math.max(existing.deathBonusGold, eff.deathBonusGold || 0);
         existing.bonusVsSlowed = Math.max(existing.bonusVsSlowed || 0, eff.bonusVsSlowed || 0);
+        existing.regenReduction = Math.max(existing.regenReduction || 0, eff.regenReduction || 0);
         existing.woodVeinKillBonus = Boolean(existing.woodVeinKillBonus || eff.woodVeinKillBonus);
-        // P1-3: 홍련업화 독립 플래그 OR 보존 (고틱 독 덮어쓰기 방지)
+        // P1-3: 홍련업화 / 역병만연 독립 플래그 OR 보존 (고틱 독 덮어쓰기 방지)
         if (eff.crimsonLotus) {
           existing.crimsonLotus = true;
           existing.crimsonLotusTowerId = eff.crimsonLotusTowerId || sourceTowerId || existing.crimsonLotusTowerId || null;
+        }
+        if (eff.plagueBloom) {
+          existing.plagueBloom = true;
+          existing.plagueBloomTowerId = eff.plagueBloomTowerId || sourceTowerId || existing.plagueBloomTowerId || null;
         }
         if (eff.tickDamage >= existing.tickDamage) {
           existing.tickDamage = eff.tickDamage;
@@ -2589,7 +2626,7 @@
   function applyStatusList(enemy, effects, sourceTowerId, sourceTowerTypeId) {
     for (let i = 0; i < effects.length; i++) {
       const t = effects[i].type;
-      if (t === 'poison' || t === 'slow' || t === 'armorShred' || t === 'burn') {
+      if (t === 'poison' || t === 'slow' || t === 'armorShred' || t === 'burn' || t === 'vulnerable') {
         applyStatusEffect(enemy, effects[i], sourceTowerId, sourceTowerTypeId);
       }
     }
@@ -2852,6 +2889,47 @@
       }
     }
 
+    // [신화 각성] 만독청림 - 역병만연: 중독 적 사망 시 120px 방무 독폭발 + 맹독·취약 전염 (전염 독 woodVeinKillBonus: false)
+    if (enemy.statuses.poison && enemy.statuses.poison.plagueBloom) {
+      const srcPoison = enemy.statuses.poison;
+      const pbTower = srcPoison.plagueBloomTowerId ? getTowerById(state, srcPoison.plagueBloomTowerId) : sourceTower;
+      const pbDmg = Math.max(1, Math.round((120 + Math.max(0, state.currentWave || 0) * 14) * (1 + (realm.synergyBonus || 0))));
+      addRingVfx(state, enemy.x, enemy.y, 120, '#34d399', 0.4);
+      pushFloatingText(state, enemy.x, enemy.y - 28, '역병만연!', '#6ee7b7', 1.05);
+
+      for (let i = 0; i < enemySnap.length; i++) {
+        const other = enemySnap[i];
+        if (other.dead || other.id === enemy.id) continue;
+        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 120) {
+          applyStatusEffect(other, {
+            type: 'poison',
+            tickDamage: srcPoison.tickDamage,
+            tickInterval: srcPoison.tickInterval,
+            duration: 3.2,
+            ignoreArmor: true,
+            deathBonusGold: srcPoison.deathBonusGold,
+            bonusVsSlowed: srcPoison.bonusVsSlowed,
+            regenReduction: srcPoison.regenReduction || 0,
+            woodVeinKillBonus: false,
+            plagueBloom: true,
+            plagueBloomTowerId: srcPoison.plagueBloomTowerId
+          }, srcPoison.plagueBloomTowerId || srcPoison.sourceTowerId, 'fire+water+wood');
+          applyStatusEffect(other, {
+            type: 'vulnerable',
+            pct: 0.2,
+            duration: 2.8
+          }, srcPoison.plagueBloomTowerId || srcPoison.sourceTowerId, 'fire+water+wood');
+          applyDamage(state, other, pbDmg, {
+            ignoreArmor: true,
+            sourceTower: pbTower,
+            sourceTowerTypeId: 'fire+water+wood',
+            sourceType: 'proc',
+            depth: depth + 1
+          });
+        }
+      }
+    }
+
     // 목(2/4/6) 역병: 독 상태 적 사망 시 독안개 폭발 + 주변 독 전염 (전염 독은 woodVeinKillBonus: false)
     if (enemy.statuses.poison && syn.tiers.wood >= 2) {
       const tierCfg = DATA.globalSynergies.wood.tiers[syn.tiers.wood];
@@ -3009,9 +3087,15 @@
 
   function spawnOrRefreshHazard(state, x, y, hazardEff, towerId, towerTypeId, proj) {
     const maxStacks = DATA.config.maxHazardStacks || 3;
+    const isHeavenQuake = Boolean(proj && proj.awakeningId === 'heaven_quake');
+    const refreshMult = isHeavenQuake ? 1.25 : 0.85;
     for (let i = 0; i < state.hazards.length; i++) {
       const h = state.hazards[i];
-      if (Math.hypot(h.x - x, h.y - y) <= h.radius * 0.72) {
+      if (Math.hypot(h.x - x, h.y - y) <= h.radius * refreshMult) {
+        if (isHeavenQuake) {
+          h.x += (x - h.x) * 0.65;
+          h.y += (y - h.y) * 0.65;
+        }
         h.remaining = Math.max(h.remaining, hazardEff.duration);
         h.stacks = Math.min(maxStacks, (h.stacks || 1) + 1);
         if (hazardEff.tickDamage >= h.tickDamage) {
@@ -3345,6 +3429,13 @@
         if (e.dead) continue;
         const wasSlowed = Boolean(e.statuses.slow);
         applyStatusList(e, proj.effects, proj.towerId, proj.towerTypeId);
+        if (proj.awakeningId === 'thunder_prison') {
+          applyStatusEffect(e, {
+            type: 'vulnerable',
+            pct: 0.12,
+            duration: 2.5
+          }, proj.towerId, proj.towerTypeId);
+        }
         let chainDmg = Math.round(baseDmg * chainEff.ratio);
         if (chainEff.bonusVsSlowed && wasSlowed) {
           chainDmg = Math.round(chainDmg * (1 + chainEff.bonusVsSlowed));
@@ -3702,13 +3793,16 @@
         if (e.statuses.stun.remaining <= 0) delete e.statuses.stun;
       }
 
-      // 4) 초당 재생 (float 누적, [재생] 칭호 HP<=50% 시 2배, 독 적용 시 60% 억제)
+      // 4) 초당 재생 (float 누적, [재생] 칭호 HP<=50% 시 2배, 독 적용 시 기본 60% · 고독침식 85% 억제)
       if (e.regenPerSec > 0 && e.hp < e.maxHp) {
         let regenRate = e.regenPerSec;
         if (e.hasRegenAffix && e.hp <= e.maxHp * DATA.bossAffixes.regen.lowHpThreshold) {
           regenRate *= DATA.bossAffixes.regen.lowHpMult;
         }
-        const regenFactor = e.statuses.poison ? (1 - DATA.config.poisonRegenReduction) : 1;
+        const poisonRed = e.statuses.poison
+          ? Math.max(DATA.config.poisonRegenReduction, e.statuses.poison.regenReduction || 0)
+          : 0;
+        const regenFactor = 1 - poisonRed;
         e.hp = Math.min(e.maxHp, e.hp + regenRate * regenFactor * dt);
       }
 

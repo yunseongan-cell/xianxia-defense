@@ -1,10 +1,10 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.5.2 — HUD / 경지 돌파 / 상점 / 신화 각성·제련·이전 / 모달
+ * 선협 오행 진법 디펜스 v0.6.0 — HUD / 경지 돌파 / 상점 / 신화 각성·제련·이전 / 모달
  * --------------------------------------------------------------------------
  * - 비파괴 라이브 패치 유지 (data-locked="1" 이중 가드, phase: 'event' 전역 입력 차단)
  * - 3단 볼륨(#btn-audio: loud/soft/muted) · 1x/2x/3x 배속 · 시너지 6극의(.is-tier-6)
  * - 신화 인스펙터 1화면 수납: .awaken-panel/.awaken-badge · .refine-section · .move-btn
- * - 유물 모달 판당 무료 1회 + 40g 유료 리롤 · 계약 칩 3분기 · 보스 중 예고 바 라이브 숨김
+ * - 오행 5신화 동적 도감 · 유물 모달 판당 무료 1회 + 40g 유료 리롤 · 보스 중 예고 바 라이브 숨김
  * ========================================================================== */
 
 (function () {
@@ -1540,7 +1540,7 @@
 
     dom.codexBody.innerHTML =
       '<div>' +
-        '<div class="codex-group-title">★ Tier 3 신화 진법 4종 (+160g · 전장 고유 1기 · ' + mythicCapInfo + ')</div>' +
+        '<div class="codex-group-title">★ Tier 3 신화 진법 ' + DATA.mythicIds.length + '종 (+160g · 전장 고유 1기 · ' + mythicCapInfo + ')</div>' +
         '<div class="codex-grid">' + renderMythicCards() + '</div>' +
       '</div>' +
       '<div>' +
