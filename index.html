@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>선협 오행 진법 디펜스 v0.5.1</title>
+  <title>선협 오행 진법 디펜스 v0.5.2</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,7 +14,7 @@
         <span class="brand-seal" aria-hidden="true">陣</span>
         <div class="brand-text">
           <h1>선협 오행 진법 디펜스</h1>
-          <span class="version-tag">v0.5.1 · 신화 각성 · 6극의 · 진법 이전 · 무한 제련</span>
+          <span class="version-tag">v0.5.2 · 선협 4색 UI · 보스 오버레이 · 타격 손맛</span>
         </div>
       </div>
 
@@ -74,8 +74,10 @@
           <span id="toast-msg" class="toast-msg" role="status"></span>
         </div>
         <div id="wave-chips" class="wave-chips" aria-label="차기 웨이브 요수 정보"></div>
+      </div>
 
-        <!-- 보스 경고 배너 + 강조 체력바/보호막바 (비파괴 라이브 갱신 · 보스 처치 시 자동 숨김) -->
+      <div class="canvas-frame">
+        <!-- 보스 경고 배너 + 강조 체력바/보호막바 (캔버스 상단 반투명 오버레이 · 레이아웃 점프 0px) -->
         <div id="boss-bar" class="boss-bar hidden" role="status" aria-live="polite">
           <div class="boss-bar-head">
             <span id="boss-bar-badge" class="boss-alert-badge">최종보스 · 유출 시 즉시 패배</span>
@@ -87,9 +89,6 @@
             <div id="boss-shield-fill" class="boss-shield-fill" style="width: 0%"></div>
           </div>
         </div>
-      </div>
-
-      <div class="canvas-frame">
         <canvas id="game-canvas" aria-label="선협 오행 진법 전장"></canvas>
       </div>
     </main>

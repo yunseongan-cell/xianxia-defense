@@ -1,5 +1,5 @@
 /* ==========================================================================
- * 선협 오행 진법 디펜스 v0.5.1 — 순수 시뮬레이션 엔진 (window.GameEngine)
+ * 선협 오행 진법 디펜스 v0.5.2 — 순수 시뮬레이션 엔진 (window.GameEngine)
  * --------------------------------------------------------------------------
  * - DOM / Canvas 완전 무의존 (Node.js 헤드리스 테스트 가능, schemaVersion: 3)
  * - 신화 4종 2택1 분기 각성(8종) · 전역 시너지 6단계 극의 · 주속성 5종 오행조화
@@ -2797,12 +2797,8 @@
       sourceTower.kills += 1;
     }
 
-    if (bonusGold > 0 && woodVeinGold > 0) {
-      pushFloatingText(state, enemy.x, enemy.y - 14, '+' + totalGold + ' (독+' + bonusGold + '·목맥+' + woodVeinGold + ')', '#2dd4bf');
-    } else if (bonusGold > 0) {
-      pushFloatingText(state, enemy.x, enemy.y - 14, '+' + totalGold + ' (독+' + bonusGold + ')', '#2dd4bf');
-    } else if (woodVeinGold > 0) {
-      pushFloatingText(state, enemy.x, enemy.y - 14, '+' + totalGold + ' (목맥+' + woodVeinGold + ')', '#2dd4bf');
+    if (bonusGold > 0 || woodVeinGold > 0) {
+      pushFloatingText(state, enemy.x, enemy.y - 12, '+' + totalGold, '#2dd4bf');
     } else {
       pushFloatingText(state, enemy.x, enemy.y - 10, '+' + totalGold, '#fef08a');
     }
@@ -3227,7 +3223,7 @@
         element: primaryEl
       });
       if (isCrit) {
-        pushFloatingText(state, primaryTarget.x, primaryTarget.y - 18, '치명 ' + singleDmg, '#fef08a', 0.95);
+        pushFloatingText(state, primaryTarget.x, primaryTarget.y - 18, singleDmg + '!', '#fef08a', 0.95);
       }
     }
 
